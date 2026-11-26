@@ -58,7 +58,11 @@ struct H2TPeerBookmarks: View {
             }.disabled(scope.isEmpty)
             ForEach(item.services) { link in
                 HStack {
+                    #if H2T_LITE
+                    NavigationLink(link.name) { LiteBrowser(vpn: vpn, url: link.url.absoluteString) }
+                    #else
                     Link(link.name, destination: link.url)
+                    #endif
                     Spacer()
                     Button(role: .destructive) {
                         bookmarks.edit(scope: scope, id: device.id) { $0.services.removeAll { $0.id == link.id } }
@@ -229,7 +233,7 @@ struct H2TPrinterDiagnostics: View {
     }
 }
 
-#if os(iOS)
+#if os(iOS) && !H2T_LITE
 import AppIntents
 
 @available(iOS 16, *)

@@ -22,6 +22,19 @@
 		7707ACCD96D7C13162CE54D3 /* PacketTunnelProvider.swift in Sources */ = { isa = PBXBuildFile; fileRef = 5193B937495FA05C34505DE3 /* PacketTunnelProvider.swift */; };
 		827FB47AAE214B7292778D42 /* libheadtotail.a in Frameworks */ = { isa = PBXBuildFile; fileRef = FF26EDE8A6EFA143A5FC5111 /* libheadtotail.a */; };
 		B45D3430981A1D9E5C7C4890 /* PacketTunnel.appex in Embed App Extensions */ = { isa = PBXBuildFile; fileRef = 7373AE56B4FAA3E2F9F51511 /* PacketTunnel.appex */; settings = { ATTRIBUTES = ( RemoveHeadersOnCopy, ); }; };
+		A1170000000000000000001E = {isa = PBXBuildFile; fileRef = A1170000000000000000000A /* LiteApp.swift */; };
+		A1170000000000000000001F = {isa = PBXBuildFile; fileRef = A1170000000000000000000B /* LiteBrowser.swift */; };
+		A11700000000000000000020 = {isa = PBXBuildFile; fileRef = A1170000000000000000000C /* LiteConnections.swift */; };
+		A11700000000000000000021 = {isa = PBXBuildFile; fileRef = A1170000000000000000000D /* LiteTerminal.swift */; };
+		A11700000000000000000022 = {isa = PBXBuildFile; fileRef = 1B8C64EB6AF6B43A76C8661B; };
+		A11700000000000000000023 = {isa = PBXBuildFile; fileRef = BC1178D3109249C08604C201; };
+		A11700000000000000000024 = {isa = PBXBuildFile; fileRef = 32F31DE6FA54481A8FDD6B11; };
+		A11700000000000000000025 = {isa = PBXBuildFile; fileRef = D8E69AE4194F4807969926B5; };
+		A11700000000000000000026 = {isa = PBXBuildFile; fileRef = 61B897D693F8436AA6D63B1C; };
+		A11700000000000000000027 = {isa = PBXBuildFile; fileRef = FC25FDD6B20541C294A3EA82; };
+		A11700000000000000000028 = {isa = PBXBuildFile; fileRef = A1170000000000000000000E /* Terminal */; };
+		A11700000000000000000029 = {isa = PBXBuildFile; fileRef = CC110011CC110011CC110011; };
+		A1170000000000000000002A = {isa = PBXBuildFile; fileRef = A11700000000000000000012; };
 /* End PBXBuildFile section */
 
 
@@ -57,43 +70,57 @@
 		FF26EDE8A6EFA143A5FC5111 /* libheadtotail.a */ = { lastKnownFileType = "archive.ar"; name = "libheadtotail.a"; path = "../build/ios-arm64/libheadtotail.a"; sourceTree = "SOURCE_ROOT"; isa = PBXFileReference; };
 		83AF78F8D2C45A4766C04059 /* HeadToTail.app */ = { explicitFileType = "wrapper.application"; includeInIndex = 0; path = "HeadToTail.app"; sourceTree = "BUILT_PRODUCTS_DIR"; isa = PBXFileReference; };
 		7373AE56B4FAA3E2F9F51511 /* PacketTunnel.appex */ = { explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "PacketTunnel.appex"; sourceTree = "BUILT_PRODUCTS_DIR"; isa = PBXFileReference; };
+		A1170000000000000000000A /* LiteApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiteApp.swift; sourceTree = "<group>"; };
+		A1170000000000000000000B /* LiteBrowser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiteBrowser.swift; sourceTree = "<group>"; };
+		A1170000000000000000000C /* LiteConnections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiteConnections.swift; sourceTree = "<group>"; };
+		A1170000000000000000000D /* LiteTerminal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiteTerminal.swift; sourceTree = "<group>"; };
+		A1170000000000000000000E /* Terminal */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Terminal; sourceTree = "<group>"; };
+		A1170000000000000000000F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A11700000000000000000010 /* GoBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GoBridge.h; sourceTree = "<group>"; };
+		A11700000000000000000011 /* HeadToTailLite.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = HeadToTailLite.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A11700000000000000000012 /* libheadtotaillite.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; name = libheadtotaillite.a; path = "../build/ios-lite/libheadtotaillite.a"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 
 /* Begin PBXFrameworksBuildPhase section */
 		42A7C7E6A2A8876519C9594C /* Frameworks */ = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		7C935192DB82AA16747F63DC /* Frameworks */ = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = ( 827FB47AAE214B7292778D42 /* libheadtotail.a in Frameworks */, ); runOnlyForDeploymentPostprocessing = 0; };
+		A11700000000000000000003 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (A1170000000000000000002A, ); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXFrameworksBuildPhase section */
 
 
 /* Begin PBXGroup section */
-		2B72EE4931F2D3F87575B590 /* Main group */ = { isa = PBXGroup; children = ( 20670D0236A10C457D64BB78 /* Host */, 461A4B32786F885D448EEB3F /* PacketTunnel */, FF26EDE8A6EFA143A5FC5111 /* libheadtotail.a */, 0C0B6ED474172EB7F407C358 /* Products */, ); sourceTree = "<group>"; };
+		2B72EE4931F2D3F87575B590 /* Main group */ = { isa = PBXGroup; children = ( A11700000000000000000001 /* Lite */, 20670D0236A10C457D64BB78 /* Host */, 461A4B32786F885D448EEB3F /* PacketTunnel */, FF26EDE8A6EFA143A5FC5111 /* libheadtotail.a */, 0C0B6ED474172EB7F407C358 /* Products */, ); sourceTree = "<group>"; };
 		20670D0236A10C457D64BB78 /* Host */ = { isa = PBXGroup; children = ( F17E00000000000000000003, 32F31DE6FA54481A8FDD6B11 /* AdminViews.swift */, BC1178D3109249C08604C201 /* IPhoneExtras.swift */, D8E69AE4194F4807969926B5 /* AdminStore.swift */, 61B897D693F8436AA6D63B1C /* AdminCredentials.swift */, FC25FDD6B20541C294A3EA82 /* HeadscaleAdminAPI.swift */, A67676767676767676767676 /* ConnectivityProbe.swift */, 1B8C64EB6AF6B43A76C8661B /* HeadToTailApp.swift */, CC110011CC110011CC110011 /* Assets.xcassets */, 7AFE405C16B7A76FDF4AC405 /* Info.plist */, 6107F72F4D52C1A110F457F2 /* HeadToTail.entitlements */, ); path = "Host"; sourceTree = "<group>"; };
 		461A4B32786F885D448EEB3F /* PacketTunnel */ = { isa = PBXGroup; children = ( D10000000000000000000002 /* RecoveryPolicy.swift */, A45454545454545454545454 /* TunnelNetworkSettings.swift */, A23232323232323232323232 /* ExitNodePolicy.swift */, 5193B937495FA05C34505DE3 /* PacketTunnelProvider.swift */, 1A78A0C787A7B52DAD6481D6 /* GoBridge.h */, 70DED5111C62076D2413EE81 /* Info.plist */, 00024C75E2CFB428BD3882BA /* PacketTunnel.entitlements */, ); path = "PacketTunnel"; sourceTree = "<group>"; };
-		0C0B6ED474172EB7F407C358 /* Products */ = { isa = PBXGroup; children = ( 83AF78F8D2C45A4766C04059 /* HeadToTail.app */, 7373AE56B4FAA3E2F9F51511 /* PacketTunnel.appex */, ); name = "Products"; sourceTree = "<group>"; };
+		0C0B6ED474172EB7F407C358 /* Products */ = { isa = PBXGroup; children = ( A11700000000000000000011 /* HeadToTailLite.app */, 83AF78F8D2C45A4766C04059 /* HeadToTail.app */, 7373AE56B4FAA3E2F9F51511 /* PacketTunnel.appex */, ); name = "Products"; sourceTree = "<group>"; };
+		A11700000000000000000001 /* Lite */ = {isa = PBXGroup; children = (A1170000000000000000000A /* LiteApp.swift */, A1170000000000000000000B /* LiteBrowser.swift */, A1170000000000000000000C /* LiteConnections.swift */, A1170000000000000000000D /* LiteTerminal.swift */, A1170000000000000000000E /* Terminal */, A1170000000000000000000F /* Info.plist */, A11700000000000000000010 /* GoBridge.h */, A11700000000000000000012, ); path = Lite; sourceTree = "<group>"; };
 /* End PBXGroup section */
 
 
 /* Begin PBXNativeTarget section */
 		854E8893E79CDF8C7D723CD2 /* HeadToTail */ = { isa = PBXNativeTarget; buildConfigurationList = F88F060CC2DBC9A2FFA04812 /* Build configuration list for PBXNativeTarget "HeadToTail" */; buildPhases = ( DA58C7B47ABB77871CAD6CFF /* Sources */, 42A7C7E6A2A8876519C9594C /* Frameworks */, DE0F05377F95043D58885CD2 /* Resources */, 9C65147B87C37A8BDAC05C53 /* Embed App Extensions */, ); buildRules = (); dependencies = ( 8EC81459E2FE5B7206D97B26 /* PBXTargetDependency */, ); name = "HeadToTail"; productName = "HeadToTail"; productReference = 83AF78F8D2C45A4766C04059 /* HeadToTail.app */; productType = "com.apple.product-type.application"; };
 		AE2E510E4CC6379708E87A1C /* PacketTunnel */ = { isa = PBXNativeTarget; buildConfigurationList = BA8648779ABEF8138DCD93AD /* Build configuration list for PBXNativeTarget "PacketTunnel" */; buildPhases = ( 6D0D20F21994442639EEEB73 /* Sources */, 7C935192DB82AA16747F63DC /* Frameworks */, 1E2C3526E2481D004048979D /* Resources */, ); buildRules = (); dependencies = (); name = "PacketTunnel"; productName = "PacketTunnel"; productReference = 7373AE56B4FAA3E2F9F51511 /* PacketTunnel.appex */; productType = "com.apple.product-type.app-extension"; };
+		A11700000000000000000005 /* HeadToTailLite */ = {isa = PBXNativeTarget; buildConfigurationList = A11700000000000000000008; buildPhases = (A11700000000000000000002, A11700000000000000000003, A11700000000000000000004, ); buildRules = (); dependencies = (); name = HeadToTailLite; productName = HeadToTailLite; productReference = A11700000000000000000011; productType = "com.apple.product-type.application"; };
 /* End PBXNativeTarget section */
 
 
 /* Begin PBXProject section */
-		B54FFA1809DC660E6E7D616C /* Project object */ = { isa = PBXProject; attributes = { BuildIndependentTargetsInParallel = YES; LastUpgradeCheck = 1600; TargetAttributes = { 854E8893E79CDF8C7D723CD2 = { CreatedOnToolsVersion = "16.0"; }; AE2E510E4CC6379708E87A1C = { CreatedOnToolsVersion = "16.0"; }; }; }; buildConfigurationList = F9598A13CA012492B0A44064 /* Build configuration list for PBXProject "HeadToTail" */; compatibilityVersion = "Xcode 14.0"; developmentRegion = "en"; hasScannedForEncodings = 0; knownRegions = ( en, Base, ); mainGroup = 2B72EE4931F2D3F87575B590 /* Main group */; productRefGroup = 0C0B6ED474172EB7F407C358 /* Products */; projectDirPath = ""; projectRoot = ""; targets = ( 854E8893E79CDF8C7D723CD2 /* HeadToTail */, AE2E510E4CC6379708E87A1C /* PacketTunnel */, ); };
+		B54FFA1809DC660E6E7D616C /* Project object */ = { isa = PBXProject; attributes = { BuildIndependentTargetsInParallel = YES; LastUpgradeCheck = 1600; TargetAttributes = { 854E8893E79CDF8C7D723CD2 = { CreatedOnToolsVersion = "16.0"; }; AE2E510E4CC6379708E87A1C = { CreatedOnToolsVersion = "16.0"; }; }; }; buildConfigurationList = F9598A13CA012492B0A44064 /* Build configuration list for PBXProject "HeadToTail" */; compatibilityVersion = "Xcode 14.0"; developmentRegion = "en"; hasScannedForEncodings = 0; knownRegions = ( en, Base, ); mainGroup = 2B72EE4931F2D3F87575B590 /* Main group */; productRefGroup = 0C0B6ED474172EB7F407C358 /* Products */; projectDirPath = ""; projectRoot = ""; targets = ( A11700000000000000000005 /* HeadToTailLite */, 854E8893E79CDF8C7D723CD2 /* HeadToTail */, AE2E510E4CC6379708E87A1C /* PacketTunnel */, ); };
 /* End PBXProject section */
 
 
 /* Begin PBXResourcesBuildPhase section */
 		DE0F05377F95043D58885CD2 /* Resources */ = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = ( CC220022CC220022CC220022 /* Assets.xcassets in Resources */, ); runOnlyForDeploymentPostprocessing = 0; };
 		1E2C3526E2481D004048979D /* Resources */ = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A11700000000000000000004 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A11700000000000000000028, A11700000000000000000029, ); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 
 
 /* Begin PBXSourcesBuildPhase section */
 		DA58C7B47ABB77871CAD6CFF /* Sources */ = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = ( F17E00000000000000000001, F17E00000000000000000002, C046A4B36D94444FB4F4C47F /* AdminCredentials.swift in Sources */, E42137A4C8494238B9C76553 /* AdminStore.swift in Sources */, 97773C49C7E74C1BAA0D84C4 /* AdminViews.swift in Sources */, BC1178D3109249C08604C200 /* IPhoneExtras.swift in Sources */, 7BB1863E68594FE697C90BA9 /* HeadscaleAdminAPI.swift in Sources */, A56565656565656565656565 /* ConnectivityProbe.swift in Sources */, B97B64EF424C96AE8FC3B42C /* HeadToTailApp.swift in Sources */, ); runOnlyForDeploymentPostprocessing = 0; };
 		6D0D20F21994442639EEEB73 /* Sources */ = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = ( D10000000000000000000001 /* RecoveryPolicy.swift in Sources */, A34343434343434343434343 /* TunnelNetworkSettings.swift in Sources */, A12121212121212121212121 /* ExitNodePolicy.swift in Sources */, 7707ACCD96D7C13162CE54D3 /* PacketTunnelProvider.swift in Sources */, ); runOnlyForDeploymentPostprocessing = 0; };
+		A11700000000000000000002 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A1170000000000000000001E, A1170000000000000000001F, A11700000000000000000020, A11700000000000000000021, A11700000000000000000022, A11700000000000000000023, A11700000000000000000024, A11700000000000000000025, A11700000000000000000026, A11700000000000000000027, ); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 
 
@@ -207,6 +234,42 @@
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 			}; name = "Release"; };
+		A11700000000000000000006 /* Debug (Lite) */ = {isa = XCBuildConfiguration; buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Lite/Info.plist;
+				HEADER_SEARCH_PATHS = "$(SRCROOT)/../build/ios-lite";
+				LIBRARY_SEARCH_PATHS = "$(SRCROOT)/../build/ios-lite";
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				OTHER_LDFLAGS = ( "$(inherited)", "-framework", CoreFoundation, "-framework", Security, "-framework", SystemConfiguration, "-framework", Network, );
+				PRODUCT_BUNDLE_IDENTIFIER = dev.headtotail.ios.lite;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) H2T_LITE";
+				SWIFT_OBJC_BRIDGING_HEADER = Lite/GoBridge.h;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			}; name = Debug; };
+		A11700000000000000000007 /* Release (Lite) */ = {isa = XCBuildConfiguration; buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Lite/Info.plist;
+				HEADER_SEARCH_PATHS = "$(SRCROOT)/../build/ios-lite";
+				LIBRARY_SEARCH_PATHS = "$(SRCROOT)/../build/ios-lite";
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				OTHER_LDFLAGS = ( "$(inherited)", "-framework", CoreFoundation, "-framework", Security, "-framework", SystemConfiguration, "-framework", Network, );
+				PRODUCT_BUNDLE_IDENTIFIER = dev.headtotail.ios.lite;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) H2T_LITE";
+				SWIFT_OBJC_BRIDGING_HEADER = Lite/GoBridge.h;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			}; name = Release; };
 /* End XCBuildConfiguration section */
 
 
@@ -214,6 +277,7 @@
 		F9598A13CA012492B0A44064 /* Build configuration list for PBXProject "HeadToTail" */ = { isa = XCConfigurationList; buildConfigurations = ( 71A4750FB8138880FC5A9BDA /* Debug */, 0EDE52EF09BC3F0851414E52 /* Release */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = "Debug"; };
 		F88F060CC2DBC9A2FFA04812 /* Build configuration list for PBXNativeTarget "HeadToTail" */ = { isa = XCConfigurationList; buildConfigurations = ( CE970D15EC885817BEF7C1F8 /* Debug */, A8313C8649A73C0DB8C9D666 /* Release */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = "Debug"; };
 		BA8648779ABEF8138DCD93AD /* Build configuration list for PBXNativeTarget "PacketTunnel" */ = { isa = XCConfigurationList; buildConfigurations = ( 77C4323487C3E2B350D307EF /* Debug */, B82DFAD9EF2D1CB34EE30F03 /* Release */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = "Debug"; };
+		A11700000000000000000008 = {isa = XCConfigurationList; buildConfigurations = (A11700000000000000000006, A11700000000000000000007, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 /* End XCConfigurationList section */
 
 	};

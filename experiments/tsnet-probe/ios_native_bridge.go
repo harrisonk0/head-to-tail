@@ -19,6 +19,7 @@ import (
 
 	"headtotail.dev/stagea/internal/config"
 	"headtotail.dev/stagea/internal/packetbridge"
+	"tailscale.com/ipn"
 	"tailscale.com/tsnet"
 )
 
@@ -29,12 +30,13 @@ type h2tRuntime struct {
 	ips       []string
 	peers     int
 
-	authURL    string
-	server     *tsnet.Server
-	bridge     *packetbridge.Bridge
-	cancel     context.CancelFunc
-	ctx        context.Context
-	recoveryMu sync.Mutex
+	authURL     string
+	server      *tsnet.Server
+	bridge      *packetbridge.Bridge
+	cancel      context.CancelFunc
+	ctx         context.Context
+	recoveryMu  sync.Mutex
+	liteStarted chan struct{}
 }
 
 var (
@@ -61,6 +63,10 @@ func (r *h2tRuntime) update(state, errText string, ips []string, peers int) {
 
 //export H2TStartAsync
 func H2TStartAsync(control, hostname, stateDir, authKey *C.char) C.int {
+	return startEngine(control, hostname, stateDir, authKey, false)
+}
+
+func startEngine(control, hostname, stateDir, authKey *C.char, lite bool) C.int {
 	if control == nil || hostname == nil || stateDir == nil {
 		return -1
 	}
@@ -73,9 +79,12 @@ func H2TStartAsync(control, hostname, stateDir, authKey *C.char) C.int {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return -3
 	}
-	bridge, err := packetbridge.New("head-to-tail-ios", 1280, 256)
-	if err != nil {
-		return -4
+	var bridge *packetbridge.Bridge
+	if !lite {
+		bridge, err = packetbridge.New("head-to-tail-ios", 1280, 256)
+		if err != nil {
+			return -4
+		}
 	}
 	key := ""
 	if authKey != nil {
@@ -86,10 +95,15 @@ func H2TStartAsync(control, hostname, stateDir, authKey *C.char) C.int {
 		Hostname:   C.GoString(hostname),
 		Dir:        dir,
 		AuthKey:    key,
-		Tun:        newTunAdapter(bridge),
+	}
+	if bridge != nil {
+		server.Tun = newTunAdapter(bridge)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &h2tRuntime{state: "starting", server: server, bridge: bridge, cancel: cancel, ctx: ctx}
+	if lite {
+		r.liteStarted = make(chan struct{})
+	}
 	server.UserLogf = func(format string, args ...any) {
 		r.captureLoginLine(fmt.Sprintf(format, args...), url)
 	}
@@ -98,13 +112,38 @@ func H2TStartAsync(control, hostname, stateDir, authKey *C.char) C.int {
 	if h2t != nil {
 		h2tMu.Unlock()
 		cancel()
-		_ = bridge.Close()
+		if bridge != nil {
+			_ = bridge.Close()
+		}
 		return -5
 	}
 	h2t = r
 	h2tMu.Unlock()
 
 	go func() {
+		if lite {
+			startErr := server.Start()
+			close(r.liteStarted)
+			if err := startErr; err != nil {
+				if ctx.Err() == nil {
+					r.update("error", err.Error(), nil, 0)
+				}
+				return
+			}
+			client, err := server.LocalClient()
+			if err == nil {
+				_, err = client.EditPrefs(ctx, &ipn.MaskedPrefs{
+					Prefs: ipn.Prefs{RouteAll: true}, RouteAllSet: true,
+					ExitNodeIDSet: true, ExitNodeIPSet: true, AutoExitNodeSet: true,
+				})
+			}
+			if err != nil {
+				if ctx.Err() == nil {
+					r.update("error", err.Error(), nil, 0)
+				}
+				return
+			}
+		}
 		status, err := server.Up(ctx)
 		if err != nil {
 			if ctx.Err() == nil {
@@ -151,7 +190,7 @@ func H2TInjectPacket(data unsafe.Pointer, length C.int) C.int {
 	h2tMu.Lock()
 	r := h2t
 	h2tMu.Unlock()
-	if r == nil {
+	if r == nil || r.bridge == nil {
 		return -2
 	}
 	if err := r.bridge.InjectFromOS(C.GoBytes(data, length)); err != nil {
@@ -168,7 +207,7 @@ func H2TReadPacket(destination unsafe.Pointer, capacity, timeoutMS C.int) C.int 
 	h2tMu.Lock()
 	r := h2t
 	h2tMu.Unlock()
-	if r == nil {
+	if r == nil || r.bridge == nil {
 		return -2
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutMS)*time.Millisecond)
@@ -197,7 +236,12 @@ func H2TStop() {
 		return
 	}
 	r.cancel()
-	_ = r.bridge.Close()
+	if r.bridge != nil {
+		_ = r.bridge.Close()
+	}
+	if r.liteStarted != nil {
+		<-r.liteStarted
+	}
 	_ = r.server.Close()
 }
 

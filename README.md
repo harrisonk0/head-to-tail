@@ -9,6 +9,10 @@ Head to Tail is a native SwiftUI VPN client for self-hosted [Headscale](https://
 > [!IMPORTANT]
 > **Regular AltStore Classic with a free Apple Account cannot install a working Head to Tail VPN.** The iPhone and iPad app needs the **Packet Tunnel Network Extension** and a **shared App Group**. Wi-Fi-based profiles also use **Access Wi-Fi Information**. Build and sign with a paid [Apple Developer Program](https://developer.apple.com/programs/enroll/) team, or check [FlareStore’s certificate options](https://flarestore.app/faq/#what-entitlements-are-included) and confirm that its provisioning profiles cover both bundles and the same App Group before buying. See the [iPhone and iPad signing guide](docs/installation.md#iphone-and-ipad).
 
+## Head to Tail Lite
+
+[Lite](docs/lite.md) is a separate iOS app target for in-app browsing, SSH, SFTP, SMB and remote desktop over Headscale. It uses ordinary app signing. The v0.5.0 release above is the full VPN edition.
+
 ## Screenshots
 
 The macOS app rendered with sample devices and network profiles.

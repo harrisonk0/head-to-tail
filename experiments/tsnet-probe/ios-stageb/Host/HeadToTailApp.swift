@@ -79,7 +79,7 @@ private struct H2TReply: Decodable {
     let ping: H2TPing?
 }
 
-#if !os(macOS)
+#if !os(macOS) && !H2T_LITE
 @MainActor
 final class H2TVPNController: ObservableObject {
     static let shared = H2TVPNController()
@@ -787,6 +787,7 @@ struct H2TDeviceRow: View {
     }
 }
 
+#if !H2T_LITE
 struct H2THomeView: View {
     @ObservedObject var vpn: H2TVPNController
     let connect: () -> Void
@@ -906,6 +907,8 @@ struct H2THomeView: View {
     }
 }
 
+#endif
+
 struct H2TEmptyView: View {
     let title: String
     let subtitle: String
@@ -982,6 +985,15 @@ struct H2TPeerDetailView: View {
                     H2TLabelRow("Owner", value: managed.user?.title ?? "Tagged device")
                 }
             }
+            #if H2T_LITE
+            if !device.selfDevice {
+                Section("Open connection") {
+                    NavigationLink("SSH terminal") { LiteTerminal(vpn: vpn, host: device.address) }
+                    NavigationLink("Files") { LiteFiles(vpn: vpn, host: device.address) }
+                    NavigationLink("Remote desktop") { LiteDesktop(vpn: vpn, initialHost: device.address) }
+                }
+            }
+            #endif
             H2TPeerBookmarks(vpn: vpn, device: device)
             Section("Device information") {
                 H2TLabelRow("Operating system", value: device.os.isEmpty ? "Unknown" : device.os)
@@ -1001,7 +1013,7 @@ struct H2TPeerDetailView: View {
             }
         }
         .navigationTitle("Peer details")
-        #if !os(macOS)
+        #if !os(macOS) && !H2T_LITE
         .navigationBarTitleDisplayMode(.inline)
         #endif
     }
@@ -1077,6 +1089,7 @@ struct H2TDevicesView: View {
     }
 }
 
+#if !H2T_LITE
 struct H2TSettingsView: View {
     @EnvironmentObject var admin: H2TAdminStore
     @ObservedObject var vpn: H2TVPNController
@@ -1272,7 +1285,9 @@ struct H2TConnectivityView: View {
     }
 }
 
-#if !os(macOS)
+#endif
+
+#if !os(macOS) && !H2T_LITE
 @main
 struct HeadToTailApp: App {
     @Environment(\.scenePhase) private var scenePhase
