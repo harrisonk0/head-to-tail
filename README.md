@@ -1,8 +1,13 @@
+<img src="experiments/tsnet-probe/ios-stageb/Host/Assets.xcassets/AppIcon.appiconset/AppIcon.png" alt="Head to Tail logo" width="96" align="right">
+
 # Head to Tail
 
 Head to Tail is a native SwiftUI VPN client for self-hosted [Headscale](https://github.com/juanfont/headscale) networks. It uses [Tailscale’s Go engine](https://github.com/tailscale/tailscale) on iPhone, iPad and Mac.
 
 [Download v0.5.0](https://github.com/harrisonk0/head-to-tail/releases/tag/v0.5.0) · [Install and build](docs/installation.md) · [Profiles and diagnostics](docs/usage.md) · [Architecture and tests](docs/development.md)
+
+> [!IMPORTANT]
+> **Regular AltStore Classic with a free Apple Account cannot install a working Head to Tail VPN.** The iPhone and iPad app needs the **Packet Tunnel Network Extension** and a **shared App Group**. Wi-Fi-based profiles also use **Access Wi-Fi Information**. Build and sign with a paid [Apple Developer Program](https://developer.apple.com/programs/enroll/) team, or check [FlareStore’s certificate options](https://flarestore.app/faq/#what-entitlements-are-included) and confirm that its provisioning profiles cover both bundles and the same App Group before buying. See the [iPhone and iPad signing guide](docs/installation.md#iphone-and-ipad).
 
 ## Screenshots
 

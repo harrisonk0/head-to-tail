@@ -28,9 +28,20 @@ For an existing install, preserve the state directory when updating. A UI-only u
 
 ## iPhone and iPad
 
-The release contains an unsigned ARM64 IPA for iOS and iPadOS 15 or later. It contains both the application and packet tunnel. A compatible Apple developer team and provisioning profiles are required before installation.
+The release contains an unsigned ARM64 IPA for iOS and iPadOS 15 or later. It contains both the application and packet tunnel. **Regular AltStore Classic signing with a free Apple Account cannot provision a working Head to Tail VPN.** Removing the extension or its entitlements removes the VPN. The provisioning profile for each bundle must authorise what that bundle requests.
 
-To build and sign with Xcode:
+| Capability | Purpose |
+| --- | --- |
+| [Network Extensions](https://developer.apple.com/documentation/xcode/configuring-network-extensions) with `packet-tunnel-provider` | Runs the VPN tunnel. |
+| App Groups | Gives the host app and packet tunnel access to the same settings container. Both bundles must use the same provisioned group. |
+| Access Wi-Fi Information | Enables matching profiles by Wi-Fi name when iOS allows access. |
+
+### Choose a signing route
+
+- **Apple Developer Program.** Use a paid team with the relevant capabilities enabled for your identifiers. [Apple enrollment](https://developer.apple.com/programs/enroll/) · [Supported iOS capabilities](https://developer.apple.com/help/account/reference/supported-capabilities-ios/).
+- **FlareStore.** The provider advertises VPN, App Groups and Wi-Fi information. Before buying, ask it to confirm that the supplied profiles cover the device, host and `.PacketTunnel` extension, and authorise the same App Group. A certificate alone does not grant these permissions. [FlareStore entitlement FAQ](https://flarestore.app/faq/#what-entitlements-are-included).
+
+### Build and sign in Xcode
 
 1. Run `bash tools/build-ios.sh` to compile the Go archive and unsigned app.
 2. Set `H2T_BUNDLE_ID` and `H2T_APP_GROUP` to identifiers registered to your team in the Xcode project’s build settings. The extension bundle ID appends `.PacketTunnel`.
