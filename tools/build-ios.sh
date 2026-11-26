@@ -4,7 +4,7 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 module="$root/experiments/tsnet-probe"
 project="$module/ios-stageb"
-work="$(mktemp -d)"
+work="$(mktemp -d "$module/.ios-build.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 
 cat > "$work/clang-ios" <<'CLANG'
@@ -18,6 +18,11 @@ mkdir -p "$module/build/ios-arm64" "$project/dist"
 (
     cd "$module"
     python3 tools/prepare_dns_engine.py "$work"
+    engines=("$work"/tailscale-*)
+    engine="${engines[0]#"$module"/}"
+    # Go's build info records replacements. Keep them relative to this module.
+    go mod edit -modfile="$work/headtotail.mod" \
+        -replace="tailscale.com=./$engine" -replace="headtotail.dev/stagea=../.."
     GOOS=ios GOARCH=arm64 CGO_ENABLED=1 CC="$work/clang-ios" \
         go build -trimpath -modfile="$work/headtotail.mod" -buildmode=c-archive \
         -o build/ios-arm64/libheadtotail.a .
@@ -29,7 +34,9 @@ xcrun xcodebuild -project "$project/HeadToTail.xcodeproj" -scheme HeadToTail \
 app="$project/DerivedData/Build/Products/Release-iphoneos/HeadToTail.app"
 mkdir "$work/Payload"
 ditto "$app" "$work/Payload/HeadToTail.app"
-test -d "$work/Payload/HeadToTail.app/PlugIns/PacketTunnel.appex"
+# Remove local debug paths from the binaries that ship in the unsigned archive.
+xcrun strip -S "$work/Payload/HeadToTail.app/HeadToTail"
+xcrun strip -S "$work/Payload/HeadToTail.app/PlugIns/PacketTunnel.appex/PacketTunnel"
 output="$project/dist/HeadToTail-iOS-unsigned.ipa"
 (cd "$work" && ditto -c -k --keepParent Payload "$output")
 printf '%s\n' "$output"

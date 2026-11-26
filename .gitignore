@@ -37,3 +37,6 @@
 .DS_Store
 .idea/
 .vscode/
+
+# Temporary iOS build workspace
+**/.ios-build.*/
