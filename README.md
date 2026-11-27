@@ -11,7 +11,7 @@ Head to Tail is a native SwiftUI VPN client for self-hosted [Headscale](https://
 
 ## Head to Tail Lite
 
-[Download Lite 0.1.2 preview](https://github.com/harrisonk0/head-to-tail/releases/tag/lite-v0.1.2) · [Lite build and usage guide](docs/lite.md)
+[Download Lite 0.1.3 preview](https://github.com/harrisonk0/head-to-tail/releases/tag/lite-v0.1.3) · [AltStore Classic source](https://raw.githubusercontent.com/harrisonk0/head-to-tail/main/altstore.json) · [Lite build and usage guide](docs/lite.md)
 
 Lite is a separate iPhone and iPad app for in-app browsing, SSH, SFTP, SMB and direct VNC and RDP over Headscale. The unsigned Lite IPA uses ordinary iOS signing and carries traffic for its own tools. The special VPN signing requirements above apply to the full edition.
 

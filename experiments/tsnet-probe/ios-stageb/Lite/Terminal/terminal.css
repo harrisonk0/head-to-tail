@@ -1,8 +1,0 @@
-html, body, #terminal {
-  box-sizing: border-box;
-  background: #12171a;
-  height: 100%;
-  margin: 0;
-  overflow: hidden;
-}
-#terminal { padding: 4px; }

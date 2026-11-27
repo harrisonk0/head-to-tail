@@ -113,37 +113,33 @@ struct LiteFiles: View {
         List {
             if let files {
                 Section {
-                    if folder != "/" { Button("Parent folder") { list(parent) } }
-                    Button("Upload from Files") { importing = true }
-                    Button("Refresh folder") { list(folder) }
-                    Button("Close share") { self.files = nil; folder = "/" }
-                }.disabled(busy)
-                Section(folder) {
+                    PocktermPathBar(path: folder, busy: busy)
+                    if folder != "/" {
+                        Button { list(parent) } label: { Label("..", systemImage: "arrow.up.left") }
+                            .disabled(busy)
+                    }
                     if files.isEmpty { Text("Folder is empty").foregroundStyle(.secondary) }
                     ForEach(files) { file in
-                        Button {
-                            guard let path = child(file.name) else { return }
-                            if file.directory { list(path) }
-                            else if var request = connection.request("download", smb: protocolName == "smb") {
-                                request.path = path
-                                let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-                                do {
-                                    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
-                                    request.local = root.appendingPathComponent(file.name).path
-                                    run(request)
-                                } catch { self.error = error.localizedDescription }
-                            }
-                        } label: {
-                            HStack {
-                                Label(file.name, systemImage: file.directory ? "folder" : "doc")
-                                if !file.directory {
-                                    Spacer()
-                                    Text(ByteCountFormatter.string(fromByteCount: file.size, countStyle: .file))
-                                        .font(.caption).foregroundStyle(.secondary)
+                        if file.directory {
+                            Button {
+                                if let path = child(file.name) { list(path) }
+                            } label: {
+                                PocktermRemoteFileRow(file: file).contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                        } else {
+                            Menu {
+                                Button { download(file) } label: {
+                                    Label("Preview or download", systemImage: "square.and.arrow.down")
                                 }
-                            }
-                        }.disabled(busy)
-                    }
+                            } label: {
+                                HStack(spacing: 4) {
+                                    PocktermRemoteFileRow(file: file)
+                                    Image(systemName: "ellipsis.circle").foregroundStyle(.secondary)
+                                        .frame(width: 36, height: 36)
+                                }.foregroundStyle(.primary)
+                            }.buttonStyle(.plain)
+                        }
+                    }.disabled(busy)
                 }
             } else {
                 Section("Remote server") {
@@ -164,6 +160,30 @@ struct LiteFiles: View {
             if !error.isEmpty { Text(error).foregroundStyle(.orange) }
         }
         .navigationTitle("Files")
+        .toolbar {
+            if files != nil {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Menu {
+                        Button("Refresh folder") { list(folder) }
+                        Button("Close share") { files = nil; folder = "/" }
+                    } label: { Image(systemName: "ellipsis.circle").accessibilityLabel("Folder actions") }
+                    .disabled(busy)
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if files != nil {
+                Button { importing = true } label: {
+                    Label("Upload", systemImage: "square.and.arrow.up")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 24)
+                        .padding(.vertical, 12)
+                        .background(Color.accentColor, in: Capsule())
+                        .shadow(color: .black.opacity(0.2), radius: 6, y: 2)
+                }.buttonStyle(.plain).padding(.bottom, 8).disabled(busy)
+            }
+        }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.item]) { result in
             do {
                 let selected = try result.get()
@@ -181,7 +201,11 @@ struct LiteFiles: View {
                     Button("Save to Files") { exporting = true }.padding()
                 }
                 .navigationTitle(file.url.lastPathComponent)
-                .sheet(isPresented: $exporting) { LiteDocumentExport(url: file.url) }
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { downloaded = nil } } }
+                .sheet(isPresented: $exporting) {
+                    LiteDocumentExport(url: file.url) { exporting = false }
+                }
             }
         }
         .confirmationDialog("Verify SSH host key", isPresented: $showingTrust, titleVisibility: .visible) {
@@ -206,6 +230,18 @@ struct LiteFiles: View {
         guard name != ".", name != "..", !name.isEmpty, !name.contains("/"), !name.contains("\\") else { return nil }
         if folder.isEmpty { return name }
         return folder.hasSuffix("/") ? folder + name : folder + "/" + name
+    }
+
+    private func download(_ file: LiteFile) {
+        guard let path = child(file.name),
+              var request = connection.request("download", smb: protocolName == "smb") else { return }
+        request.path = path
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+            request.local = root.appendingPathComponent(file.name).path
+            run(request)
+        } catch { self.error = error.localizedDescription }
     }
 
     private func list(_ path: String) {
@@ -278,8 +314,76 @@ private struct LiteQuickLook: UIViewControllerRepresentable {
 
 private struct LiteDocumentExport: UIViewControllerRepresentable {
     let url: URL
+    let finished: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(finished: finished) }
+
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        UIDocumentPickerViewController(forExporting: [url], asCopy: true)
+        let picker = UIDocumentPickerViewController(forExporting: [url], asCopy: true)
+        picker.delegate = context.coordinator
+        return picker
     }
+
     func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let finished: () -> Void
+        init(finished: @escaping () -> Void) { self.finished = finished }
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { finished() }
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { finished() }
+    }
+}
+
+// Adapted from Pockterm’s RemoteFileRow and FilesBrowserView (Apache-2.0).
+// Lite supplies its own client and file model for SFTP and SMB.
+struct PocktermRemoteFileRow: View {
+    let file: LiteFile
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .foregroundStyle(file.directory ? Color.accentColor : .secondary)
+                .frame(width: 24)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(file.name).lineLimit(1)
+                Text(subtitle)
+                    .font(.system(.caption, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer()
+            if file.directory {
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+            }
+        }
+    }
+
+    private var icon: String {
+        file.directory ? "folder.fill" : "doc"
+    }
+
+    private var subtitle: String {
+        file.directory ? "Folder" : byteSize
+    }
+
+    private var byteSize: String {
+        ByteCountFormatter.string(fromByteCount: file.size, countStyle: .file)
+    }
+}
+
+private struct PocktermPathBar: View {
+    let path: String
+    let busy: Bool
+
+    var body: some View {
+        HStack {
+            Image(systemName: "folder")
+            Text(path).lineLimit(1).truncationMode(.head)
+            Spacer()
+            if busy { ProgressView().controlSize(.small) }
+        }
+        .font(.system(.footnote, design: .monospaced))
+        .foregroundStyle(.secondary)
+        .padding(.vertical, 6)
+    }
 }

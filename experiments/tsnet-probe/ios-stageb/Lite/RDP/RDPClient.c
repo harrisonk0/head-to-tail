@@ -12,6 +12,7 @@
 #include <freerdp/freerdp.h>
 #include <freerdp/gdi/gdi.h>
 #include <freerdp/input.h>
+#include <freerdp/locale/keyboard.h>
 #include <freerdp/transport_io.h>
 #include <openssl/pem.h>
 #include <openssl/x509.h>
@@ -19,7 +20,8 @@
 #include <winpr/wlog.h>
 
 typedef struct {
-    uint16_t flags, x, y, key;
+    uint16_t flags, x, y;
+    uint32_t key;
     int type;
 } Input;
 
@@ -225,6 +227,13 @@ static void flush_inputs(H2TRDP *client) {
         } else if (event.type == 1) {
             freerdp_input_send_unicode_keyboard_event(input, 0, event.key);
             freerdp_input_send_unicode_keyboard_event(input, KBD_FLAGS_RELEASE, event.key);
+        } else if (event.type >= 3) {
+            uint32_t scan = GetVirtualScanCodeFromVirtualKeyCode(event.key, 4);
+            if (scan) {
+                freerdp_input_send_keyboard_event_ex(input, event.type != 4, FALSE, scan);
+                if (event.type == 5)
+                    freerdp_input_send_keyboard_event_ex(input, FALSE, FALSE, scan);
+            }
         } else {
             freerdp_input_send_keyboard_event_ex(input, TRUE, FALSE, event.key);
             freerdp_input_send_keyboard_event_ex(input, FALSE, FALSE, event.key);
@@ -340,4 +349,8 @@ size_t h2t_rdp_text(H2TRDP *client, const uint16_t *units, size_t count) {
         client->inputs[client->count++] = (Input){ .key = units[index], .type = 1 };
     pthread_mutex_unlock(&client->lock);
     return copied;
+}
+
+void h2t_rdp_virtual_key(H2TRDP *client, uint32_t code, int released) {
+    enqueue(client, (Input){ .key = code, .type = released < 0 ? 5 : (released ? 4 : 3) });
 }

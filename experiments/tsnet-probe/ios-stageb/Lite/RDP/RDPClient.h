@@ -16,3 +16,4 @@ uint8_t *h2t_rdp_frame(H2TRDP *client, uint32_t *width, uint32_t *height, uint64
 void h2t_rdp_mouse(H2TRDP *client, uint16_t flags, uint16_t x, uint16_t y);
 void h2t_rdp_key(H2TRDP *client, uint16_t scancode);
 size_t h2t_rdp_text(H2TRDP *client, const uint16_t *units, size_t count);
+void h2t_rdp_virtual_key(H2TRDP *client, uint32_t code, int released);

@@ -136,6 +136,17 @@ private final class RDPSession: ObservableObject {
         return String(decoding: units.dropFirst(sent), as: UTF16.self)
     }
 
+    func virtualKey(_ key: Int32, released: Bool?) {
+        guard let handle, connected else { return }
+        let release: Int32 = released.map { $0 ? 1 : 0 } ?? -1
+        h2t_rdp_virtual_key(handle.pointer, UInt32(bitPattern: key), release)
+    }
+
+    func unicodeKey(_ key: Int32) {
+        guard let handle, connected, let unit = UInt16(exactly: key) else { return }
+        [unit].withUnsafeBufferPointer { _ = h2t_rdp_text(handle.pointer, $0.baseAddress, $0.count) }
+    }
+
     func key(_ scanCode: UInt16) {
         guard let handle, connected else { return }
         h2t_rdp_key(handle.pointer, scanCode)
@@ -148,6 +159,7 @@ struct LiteRDP: View {
     @State private var settings: RDPSettings
     @State private var trustPrompt = false
     @State private var rightClick = false
+    @State private var showKeyboard = false
     @State private var text = ""
 
     init(vpn: H2TVPNController, host: String) {
@@ -161,13 +173,13 @@ struct LiteRDP: View {
                 VStack(spacing: 0) {
                     desktop
                     HStack {
-                        Button("Esc") { session.key(0x01) }
-                        Button("Tab") { session.key(0x0F) }
-                        Button("Backspace") { session.key(0x0E) }
-                        Button("Enter") { session.key(0x1C) }
+                        Button(showKeyboard ? "Hide keys" : "Special keys") { showKeyboard.toggle() }
                         Spacer()
                         Button(rightClick ? "Right click on" : "Right click") { rightClick.toggle() }
                     }.buttonStyle(.bordered).padding(.horizontal)
+                    if showKeyboard {
+                        FreeRDPKeyPanel(session: session).frame(height: 175)
+                    }
                     HStack {
                         TextField("Type on the remote computer", text: $text)
                             .h2tInput().textFieldStyle(.roundedBorder).onSubmit(send)
@@ -225,7 +237,7 @@ struct LiteRDP: View {
         GeometryReader { geometry in
             if let image = session.image, let bitmap = image.cgImage {
                 let scale = min(geometry.size.width / image.size.width, geometry.size.height / image.size.height)
-                Image(uiImage: image).resizable().scaledToFit()
+                FreeRDPDisplay(image: image, session: session)
                     .frame(width: image.size.width * scale, height: image.size.height * scale)
                     .gesture(DragGesture(minimumDistance: 0).onEnded { value in
                         guard scale > 0 else { return }
@@ -244,5 +256,54 @@ struct LiteRDP: View {
     private func send() {
         guard !text.isEmpty else { return }
         text = session.type(text)
+    }
+}
+
+
+// The upstream iFreeRDP Metal view and key panel receive frames and send input
+// through Lite's existing direct RDP session.
+private struct FreeRDPDisplay: UIViewRepresentable {
+    let image: UIImage
+    let session: RDPSession
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> RDPSessionView {
+        let view = RDPSessionView(frame: .zero)
+        view.hardwareKeyboardActive = true
+        view.virtualKeyHandler = { key, up in session.virtualKey(key, released: up) }
+        return view
+    }
+
+    func updateUIView(_ view: RDPSessionView, context: Context) {
+        guard context.coordinator.lastImage !== image, let frame = image.cgImage else { return }
+        context.coordinator.lastImage = image
+        view.updateFrame(image: frame)
+    }
+
+    final class Coordinator { var lastImage: UIImage? }
+}
+
+private struct FreeRDPKeyPanel: UIViewRepresentable {
+    let session: RDPSession
+
+    func makeCoordinator() -> Coordinator { Coordinator(session) }
+
+    func makeUIView(context: Context) -> AdvancedKeyboardView {
+        AdvancedKeyboardView(frame: CGRect(x: 0, y: 0, width: 360, height: 175),
+                             delegate: context.coordinator)
+    }
+
+    func updateUIView(_ view: AdvancedKeyboardView, context: Context) {}
+
+    final class Coordinator: NSObject, AdvancedKeyboardDelegate {
+        let session: RDPSession
+        init(_ session: RDPSession) { self.session = session }
+        func advancedKeyPressedVKey(_ key: Int32) {
+            Task { @MainActor in session.virtualKey(key, released: nil) }
+        }
+        func advancedKeyPressedUnicode(_ key: Int32) {
+            Task { @MainActor in session.unicodeKey(key) }
+        }
     }
 }

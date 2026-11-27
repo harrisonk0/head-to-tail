@@ -249,8 +249,6 @@ struct LiteDesktop: View {
     var initialHost = ""
     @State private var host = ""
     @State private var port = ""
-    @State private var user = ""
-    @State private var password = ""
     @State private var error = ""
     @State private var page: VNCPage?
     @State private var busy = false
@@ -268,8 +266,6 @@ struct LiteDesktop: View {
                     Section("VNC") {
                         TextField("Server", text: $host).h2tInput()
                         TextField("Port (5900)", text: $port).keyboardType(.numberPad)
-                        TextField("Username (if required)", text: $user).h2tInput()
-                        SecureField("Password (if required)", text: $password)
                         Button(busy ? "Connecting…" : "Connect to VNC", action: connect)
                             .disabled(busy || !vpn.running || host.isEmpty)
                     }
@@ -305,13 +301,12 @@ struct LiteDesktop: View {
             .trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
         guard !address.isEmpty, !address.contains(where: { $0.isWhitespace || "/@?#".contains($0) }),
               let number = port.isEmpty ? 5900 : UInt16(port), number > 0,
-              let resources = Bundle.main.resourceURL?.appendingPathComponent("Terminal/VNC") else {
+              let resources = Bundle.main.resourceURL?.appendingPathComponent("noVNC") else {
             error = "Enter a VNC hostname or IP and a valid port."
             return
         }
         let endpoint = (address.contains(":") ? "[\(address)]" : address) + ":\(number)"
         let token = generation
-        let credentials = (user, password)
         busy = true
         error = ""
         Task {
@@ -322,7 +317,7 @@ struct LiteDesktop: View {
             }
             busy = false
             if result.port > 0 {
-                page = VNCPage(port: result.port, secret: result.password, user: credentials.0, password: credentials.1)
+                page = VNCPage(port: result.port, secret: result.password)
             } else { error = result.error }
         }
     }
@@ -331,9 +326,7 @@ struct LiteDesktop: View {
 private struct VNCPage {
     let port: UInt16
     let secret: String
-    let user: String
-    let password: String
-    var url: URL { URL(string: "http://127.0.0.1:\(port)/\(secret)/index.html")! }
+    var url: URL { URL(string: "http://127.0.0.1:\(port)/\(secret)/vnc.html")! }
 }
 
 private struct VNCWebView: UIViewRepresentable {
@@ -358,15 +351,6 @@ private struct VNCWebView: UIViewRepresentable {
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             decisionHandler(action.request.url == page.url ? .allow : .cancel)
-        }
-        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-            guard webView.url == page.url else { return }
-            Task {
-                do {
-                    _ = try await webView.callAsyncJavaScript("await startDesktop(user, password)",
-                        arguments: ["user": page.user, "password": page.password], contentWorld: .page)
-                } catch { report("Could not start the VNC viewer.") }
-            }
         }
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
             report("Could not open the VNC viewer.")

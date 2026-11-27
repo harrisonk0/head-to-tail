@@ -736,22 +736,13 @@ func startLiteDesktop(r *h2tRuntime, req liteRequest, reply *liteReply) error {
 				return
 			}
 			switch name := strings.TrimPrefix(request.URL.Path, prefix); name {
-			case "index.html", "novnc.js", "desktop.js":
+			case "mandatory.json":
+				w.Header().Set("Content-Type", "application/json")
 				w.Header().Set("Cache-Control", "no-store")
-				w.Header().Set("Referrer-Policy", "no-referrer")
-				w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data: blob:; connect-src ws://"+host+"; frame-ancestors 'none'")
-				file, err := files.Open(name)
-				if err != nil {
-					http.NotFound(w, request)
-					return
-				}
-				defer file.Close()
-				info, err := file.Stat()
-				if err != nil {
-					http.NotFound(w, request)
-					return
-				}
-				http.ServeContent(w, request, name, info.ModTime(), file)
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"host": "", "port": "", "path": "stream", "encrypt": false,
+					"resize": "scale", "autoconnect": true,
+				})
 			case "stream":
 				if request.Header.Get("Origin") != origin {
 					http.Error(w, "Invalid origin", http.StatusForbidden)
@@ -779,7 +770,7 @@ func startLiteDesktop(r *h2tRuntime, req liteRequest, reply *liteReply) error {
 				go func() { _, _ = io.Copy(remote, link); remote.Close() }()
 				_, _ = io.Copy(link, remote)
 			default:
-				http.NotFound(w, request)
+				serveLiteVNCAsset(w, request, files, name, host)
 			}
 		}),
 	}
@@ -800,4 +791,36 @@ func startLiteDesktop(r *h2tRuntime, req liteRequest, reply *liteReply) error {
 	reply.Port, reply.Password = desktop.port, desktop.secret
 	go func() { defer files.Close(); _ = server.Serve(ln) }()
 	return nil
+}
+
+func serveLiteVNCAsset(w http.ResponseWriter, request *http.Request, files *os.Root, name, host string) {
+	if name == "" || path.Clean(name) != name || strings.HasPrefix(name, "../") {
+		http.NotFound(w, request)
+		return
+	}
+	allowed := name == "vnc.html" || name == "startup.js" || name == "package.json" || name == "defaults.json" ||
+		strings.HasPrefix(name, "app/") || strings.HasPrefix(name, "core/") || strings.HasPrefix(name, "vendor/")
+	if !allowed {
+		http.NotFound(w, request)
+		return
+	}
+	file, err := files.Open(name)
+	if err != nil {
+		http.NotFound(w, request)
+		return
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		http.NotFound(w, request)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self'; connect-src 'self' ws://"+host+"; frame-ancestors 'none'; form-action 'none'")
+	if strings.HasSuffix(name, ".js") {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	}
+	http.ServeContent(w, request, name, info.ModTime(), file)
 }

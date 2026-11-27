@@ -2,6 +2,16 @@
 
 Lite is a separate iPhone and iPad app in the same Xcode project. It joins Headscale as its own device and gives the app’s tools a tailnet connection. Sign it as a regular iOS app. The target has a separate bundle ID, its own state, and no Packet Tunnel extension, App Group, or Wi-Fi entitlement.
 
+## Install or update with AltStore Classic
+
+Open **Sources** in AltStore Classic, tap **+**, and add the URL below. Open the Lite listing to install it or check for updates in **My Apps**. Use the Apple Account that signed your current Lite installation to preserve access to its app data.
+
+```text
+https://raw.githubusercontent.com/harrisonk0/head-to-tail/main/altstore.json
+```
+
+The source lists Lite previews. Build artifacts are hosted on GitHub Releases.
+
 ## Build
 
 ```sh
@@ -36,6 +46,20 @@ bash experiments/tsnet-probe/ios-stageb/Tests/run-tests.sh
 
 The Lite test uses two local userspace nodes. It covers MagicDNS, an exit and its authenticated SOCKS listener, route isolation, the VNC byte bridge, the native RDP transport socket, and a password-authenticated SFTP file round trip. Physical-device browser, desktop and file-picker validation is separate.
 
-The terminal bundles [xterm.js 5.5.0](https://github.com/xtermjs/xterm.js/tree/5.5.0) and its Fit addon 0.10.0 from the respective npm releases. The VNC viewer bundles [noVNC 1.6.0 source](https://github.com/novnc/noVNC/tree/v1.6.0). Its unchanged `core/rfb.js` module and dependencies are bundled as ESM with esbuild 0.25.12 using an entry point that imports the default `RFB` export and assigns it to `window.LiteRFB`. The bundled components retain their [included licenses](../experiments/tsnet-probe/ios-stageb/Lite/Terminal).
+### Upstream interfaces
+
+- **SSH** uses the native [SwiftTerm 1.13.0](https://github.com/migueldeicaza/SwiftTerm/tree/v1.13.0) terminal view and iOS key accessory. Lite connects it to its existing SSH sessions.
+- **SFTP and SMB** use an adaptation of [Pockterm’s Files browser](https://github.com/jhancock1975/pockterm/tree/f1f14b7ecf531892d8fc60a91ac82467d970044c/pockterm/Features/Files). The path header, file rows, per-file actions and upload control use Lite’s file model and transport. Apple’s Files picker and Quick Look handle local import, export and preview.
+- **VNC** embeds the full [noVNC 1.6.0 app](https://github.com/novnc/noVNC/tree/v1.6.0), including its built-in touch keyboard, controls, scaling and authentication prompts. `tools/prepare-lite-vnc.sh` pins the source and adapts the startup script and WebSocket subprotocol.
+- **RDP** adapts the [iFreeRDP iOS display and advanced keyboard views](https://github.com/FreeRDP/FreeRDP/tree/3.28.0/client/iOS/Views) to Lite’s frames and keyboard events.
+
+Lite’s connection forms and session lifecycle connect these interfaces to the in-app tailnet. The release bundle includes third-party licenses and notices.
 
 Direct RDP uses [FreeRDP 3.28.0](https://github.com/FreeRDP/FreeRDP/tree/3.28.0) and [OpenSSL 3.5.7](https://github.com/openssl/openssl/tree/openssl-3.5.7). Their licenses ship in the app bundle. The client shows a remote framebuffer and accepts touch clicks and keyboard input. Audio and drive or clipboard redirection are outside this build.
+
+When publishing a new Lite IPA, refresh the AltStore source with its exact metadata before pushing the updated JSON.
+
+```sh
+python3 tools/update-lite-altstore.py /path/to/HeadToTailLite-VERSION-unsigned.ipa \
+  --release-date YYYY-MM-DD --changes "Release notes shown in AltStore"
+```

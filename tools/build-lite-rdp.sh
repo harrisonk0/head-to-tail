@@ -53,6 +53,15 @@ xcrun --sdk iphoneos clang -std=c11 -O2 -arch arm64 -isysroot "$(xcrun --sdk iph
     -miphoneos-version-min=15.0 -I"$work/install/include/freerdp3" \
     -I"$work/install/include/winpr3" -I"$ssl/include" \
     -ffile-prefix-map="$root"=. -c "$module/ios-stageb/Lite/RDP/RDPClient.c" -o "$work/RDPClient.o"
-xcrun libtool -static -o "$out/libheadtotailliterdp.a" "$work/RDPClient.o" \
+for component in RDPSessionView RDPCursor AdvancedKeyboardView; do
+    xcrun --sdk iphoneos clang -O2 -arch arm64 -isysroot "$(xcrun --sdk iphoneos --show-sdk-path)" \
+        -miphoneos-version-min=15.0 -I"$work/install/include/freerdp3" \
+        -I"$work/install/include/winpr3" -ffile-prefix-map="$root"=. \
+        -c "$module/ios-stageb/Lite/RDP/Upstream/$component.m" -o "$work/$component.o"
+done
+mkdir -p "$out/FreeRDPKeyboard"
+cp "$work/freerdp/client/iOS/Resources/"icon_key_*.png \
+    "$work/freerdp/client/iOS/Resources/keyboard_button_background.png" "$out/FreeRDPKeyboard/"
+xcrun libtool -static -o "$out/libheadtotailliterdp.a" "$work/RDPClient.o" "$work/RDPSessionView.o" "$work/RDPCursor.o" "$work/AdvancedKeyboardView.o" \
     "$work/install/lib/libfreerdp3.a" "$work/install/lib/libwinpr3.a" \
     "$ssl/lib/libssl.a" "$ssl/lib/libcrypto.a"

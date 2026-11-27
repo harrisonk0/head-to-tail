@@ -1,5 +1,6 @@
 import SwiftUI
-import WebKit
+import SwiftTerm
+import UIKit
 
 struct LiteTerminal: View {
     @ObservedObject var vpn: H2TVPNController
@@ -20,7 +21,7 @@ struct LiteTerminal: View {
     var body: some View {
         Group {
             if sessionID > 0 {
-                TerminalWebView(sessionID: sessionID) { error = $0 }.id(sessionID)
+                LiteSwiftTerminal(sessionID: sessionID) { error = $0 }.id(sessionID)
                     .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("Close", action: disconnect) } }
             } else {
                 Form {
@@ -84,60 +85,46 @@ struct LiteTerminal: View {
     }
 }
 
-private struct TerminalWebView: UIViewRepresentable {
+private struct LiteSwiftTerminal: UIViewRepresentable {
     let sessionID: UInt64
     let report: (String) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(id: sessionID, report: report) }
-
-    func makeUIView(context: Context) -> WKWebView {
-        let config = WKWebViewConfiguration()
-        config.websiteDataStore = .nonPersistent()
-        config.userContentController.add(context.coordinator, name: "input")
-        config.userContentController.add(context.coordinator, name: "resize")
-        let view = WKWebView(frame: .zero, configuration: config)
-        view.navigationDelegate = context.coordinator
-        if let page = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "Terminal") {
-            view.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
-        }
+    func makeUIView(context: Context) -> TerminalView {
+        let view = TerminalView(frame: .zero)
+        view.terminalDelegate = context.coordinator
+        context.coordinator.start(view)
         return view
     }
 
-    func updateUIView(_ view: WKWebView, context: Context) {}
+    func updateUIView(_ view: TerminalView, context: Context) {}
 
-    static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
+    static func dismantleUIView(_ view: TerminalView, coordinator: Coordinator) {
         coordinator.reader?.cancel()
-        view.configuration.userContentController.removeAllScriptMessageHandlers()
-        view.stopLoading()
+        view.terminalDelegate = nil
     }
 
-    @MainActor
-    final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
+    final class Coordinator: NSObject, TerminalViewDelegate {
         private let id: UInt64
         private let report: (String) -> Void
         private let input = DispatchQueue(label: "dev.headtotail.lite.terminal")
         var reader: Task<Void, Never>?
 
-        init(id: UInt64, report: @escaping (String) -> Void) { self.id = id; self.report = report }
-
-        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
-                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-            let allowed = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "Terminal")
-            decisionHandler(navigationAction.request.url == allowed ? .allow : .cancel)
+        init(id: UInt64, report: @escaping (String) -> Void) {
+            self.id = id
+            self.report = report
         }
 
-        func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
-            reader?.cancel()
-            reader = Task { [weak view, id, report] in
+        func start(_ view: TerminalView) {
+            reader = Task { @MainActor [weak view, id, report] in
                 while !Task.isCancelled, let view {
                     let chunk = await LiteBridge.command(.init(action: "sshRead", id: id))
                     guard !Task.isCancelled else { return }
-                    if !chunk.output.isEmpty {
-                        _ = try? await view.callAsyncJavaScript("appendBase64(data)", arguments: ["data": chunk.output], contentWorld: .page)
+                    if let data = Data(base64Encoded: chunk.output), !data.isEmpty {
+                        view.feed(byteArray: Array(data)[...])
                     }
                     if chunk.ended || !chunk.error.isEmpty {
-                        let message = Data("\r\n[Session ended]\r\n".utf8).base64EncodedString()
-                        _ = try? await view.callAsyncJavaScript("appendBase64(data)", arguments: ["data": message], contentWorld: .page)
+                        view.feed(text: "\r\n[Session ended]\r\n")
                         if !chunk.error.isEmpty { report(chunk.error) }
                         return
                     }
@@ -146,16 +133,21 @@ private struct TerminalWebView: UIViewRepresentable {
             }
         }
 
-        func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-            guard message.frameInfo.isMainFrame, message.frameInfo.request.url?.isFileURL == true else { return }
-            switch (message.name, message.body) {
-            case ("input", let text as String):
-                let bytes = Data(text.utf8)
-                input.async { [id] in LiteBridge.input(bytes, id: id) }
-            case ("resize", let size as [Int]) where size.count == 2:
-                Task { _ = await LiteBridge.command(.init(action: "sshResize", id: id, width: size[0], height: size[1])) }
-            default: break
-            }
+        func send(source: TerminalView, data: ArraySlice<UInt8>) {
+            let bytes = Data(data)
+            input.async { [id] in LiteBridge.input(bytes, id: id) }
         }
+
+        func sizeChanged(source: TerminalView, newCols: Int, newRows: Int) {
+            Task { _ = await LiteBridge.command(.init(action: "sshResize", id: id, width: newCols, height: newRows)) }
+        }
+
+        func setTerminalTitle(source: TerminalView, title: String) {}
+        func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
+        func scrolled(source: TerminalView, position: Double) {}
+        func requestOpenLink(source: TerminalView, link: String, params: [String: String]) {}
+        func bell(source: TerminalView) {}
+        func clipboardCopy(source: TerminalView, content: Data) {}
+        func rangeChanged(source: TerminalView, startY: Int, endY: Int) {}
     }
 }

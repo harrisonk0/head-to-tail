@@ -1,0 +1,37 @@
+{
+  "name": "Head to Tail Lite",
+  "subtitle": "Headscale tools for iPhone and iPad",
+  "description": "Preview builds of Head to Tail Lite for AltStore Classic.",
+  "iconURL": "https://raw.githubusercontent.com/harrisonk0/head-to-tail/main/experiments/tsnet-probe/ios-stageb/Host/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+  "website": "https://github.com/harrisonk0/head-to-tail",
+  "tintColor": "#52E0C7",
+  "apps": [
+    {
+      "name": "Head to Tail Lite",
+      "bundleIdentifier": "dev.headtotail.ios.lite",
+      "developerName": "Head to Tail contributors",
+      "subtitle": "Headscale browser and remote access tools",
+      "localizedDescription": "Join Headscale as a separate device and use an in-app browser, SSH, SFTP, SMB, VNC and RDP. This preview uses ordinary iOS signing. The browser requires iOS or iPadOS 17 or later.",
+      "iconURL": "https://raw.githubusercontent.com/harrisonk0/head-to-tail/main/experiments/tsnet-probe/ios-stageb/Host/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+      "tintColor": "#52E0C7",
+      "category": "utilities",
+      "versions": [
+        {
+          "version": "0.1.3",
+          "buildVersion": "4",
+          "date": "2026-11-27",
+          "localizedDescription": "Native SwiftTerm, Pockterm file controls, iFreeRDP display and keyboard, full noVNC, and a file preview Done button.",
+          "downloadURL": "https://github.com/harrisonk0/head-to-tail/releases/download/lite-v0.1.3/HeadToTailLite-0.1.3-unsigned.ipa",
+          "size": 15983282,
+          "minOSVersion": "15.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSLocalNetworkUsageDescription": "Connect directly to nearby peers on your configured Headscale network when available."
+        }
+      }
+    }
+  ]
+}

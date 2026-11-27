@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"github.com/coder/websocket"
 	"github.com/pkg/sftp"
@@ -231,7 +232,7 @@ func itoaLitePort(port uint16) string { return strconv.Itoa(int(port)) }
 func testLiteDesktop(t *testing.T, ctx context.Context, r *h2tRuntime, address string) {
 	t.Helper()
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("VNC test"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "vnc.html"), []byte("VNC test"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	var setup liteReply
@@ -242,7 +243,7 @@ func testLiteDesktop(t *testing.T, ctx context.Context, r *h2tRuntime, address s
 	host := net.JoinHostPort("127.0.0.1", itoaLitePort(setup.Port))
 	origin := "http://" + host
 	client := &http.Client{Timeout: 5 * time.Second}
-	res, err := client.Get(origin + "/" + setup.Password + "/index.html")
+	res, err := client.Get(origin + "/" + setup.Password + "/vnc.html")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -250,6 +251,17 @@ func testLiteDesktop(t *testing.T, ctx context.Context, r *h2tRuntime, address s
 	res.Body.Close()
 	if err != nil || res.StatusCode != 200 || string(body) != "VNC test" {
 		t.Fatalf("viewer page unavailable: %v %s", err, res.Status)
+	}
+	settings, err := client.Get(origin + "/" + setup.Password + "/mandatory.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var config map[string]any
+	err = json.NewDecoder(settings.Body).Decode(&config)
+	settings.Body.Close()
+	if err != nil || settings.StatusCode != 200 || config["path"] != "stream" ||
+		config["host"] != "" || config["autoconnect"] != true {
+		t.Fatalf("viewer did not receive the private connection defaults: %v", err)
 	}
 	stream := "ws://" + host + "/" + setup.Password + "/stream"
 	ws, bad, err := websocket.Dial(ctx, stream, &websocket.DialOptions{Subprotocols: []string{"binary"}, HTTPHeader: http.Header{"Origin": []string{"https://example.test"}}})
