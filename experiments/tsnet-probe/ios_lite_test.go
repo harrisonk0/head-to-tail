@@ -32,6 +32,24 @@ import (
 	"tailscale.com/types/logger"
 )
 
+func TestLiteRegistrationURL(t *testing.T) {
+	const valid = "https://canonical.example.test/register/example"
+	if got := liteRegistrationURL(valid); got != valid {
+		t.Fatalf("canonical HTTPS registration URL rejected: %q", got)
+	}
+	for _, input := range []string{
+		"http://example.test/register/example",
+		"https://user@example.test/register/example",
+		"https://example.test/register/",
+		"https://example.test/register/example#fragment",
+		"https://example.test/unrelated/example",
+	} {
+		if got := liteRegistrationURL(input); got != "" {
+			t.Errorf("invalid registration URL accepted: %q", input)
+		}
+	}
+}
+
 func TestLiteRoutes(t *testing.T) {
 	t.Setenv("TS_NO_LOGS_NO_SUPPORT", "1")
 	netns.SetEnabled(false)
@@ -113,6 +131,7 @@ func TestLiteRoutes(t *testing.T) {
 		t.Fatal("public address was allowed on a tailnet-only route")
 	}
 	assertLiteEcho(t, ctx, runtime, peerAddr, "")
+	testLitePrivateHTTP(t, ctx, runtime, peer, dnsName)
 	exit := string(control.Node(status.Self.PublicKey).StableID)
 	var setup liteReply
 	if err = startLiteProxy(ctx, runtime, exit, &setup); err != nil {
@@ -341,5 +360,46 @@ func testLiteSFTP(t *testing.T, ctx context.Context, r *h2tRuntime, peer *tsnet.
 	result, err := os.ReadFile(req.Local)
 	if err != nil || string(result) != "SFTP test" {
 		t.Fatalf("SFTP round trip failed: %q %v", result, err)
+	}
+}
+
+func testLitePrivateHTTP(t *testing.T, ctx context.Context, r *h2tRuntime, peer *tsnet.Server, hostname string) {
+	t.Helper()
+	listener, err := peer.Listen("tcp", ":8081")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	page := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = io.WriteString(w, "<h1>Private page</h1>")
+	})}
+	defer page.Close()
+	go page.Serve(listener)
+	var setup liteReply
+	if err := startLiteProxy(ctx, r, "", &setup); err != nil {
+		t.Fatal(err)
+	}
+	defer closeLiteProxy()
+	dial, err := proxy.SOCKS5("tcp", net.JoinHostPort("127.0.0.1", itoaLitePort(setup.Port)),
+		&proxy.Auth{User: "headtotail", Password: setup.Password}, proxy.Direct)
+	if err != nil {
+		t.Fatal(err)
+	}
+	transport := &http.Transport{DialContext: dial.(proxy.ContextDialer).DialContext}
+	defer transport.CloseIdleConnections()
+	client := &http.Client{Transport: transport}
+	req, err := http.NewRequestWithContext(ctx, "GET", "http://"+net.JoinHostPort(hostname, "8081")+"/", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(res.Body)
+	if err != nil || res.StatusCode != http.StatusOK || string(body) != "<h1>Private page</h1>" {
+		t.Fatalf("private HTTP round trip failed: %d %q %v", res.StatusCode, body, err)
 	}
 }

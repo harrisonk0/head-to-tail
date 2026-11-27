@@ -13,7 +13,7 @@ enum H2TConfig {
     static var extensionID: String { (Bundle.main.bundleIdentifier ?? "dev.headtotail.ios") + ".PacketTunnel" }
 }
 
-struct H2TDevice: Identifiable, Decodable {
+struct H2TDevice: Identifiable, Decodable, Equatable {
     let id: String
     let name: String
     let dnsName: String

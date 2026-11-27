@@ -5,6 +5,7 @@ import WebKit
 struct LiteBrowser: View {
     @ObservedObject var vpn: H2TVPNController
     @State private var address: String
+    @FocusState private var addressFocused: Bool
     @State private var route = "tailnet"
     @State private var page: BrowserPage?
     @State private var error = ""
@@ -47,7 +48,7 @@ struct LiteBrowser: View {
             VStack(spacing: 8) {
                 HStack {
                     TextField("Address", text: $address).h2tInput(url: true).onSubmit { open() }
-                        .textFieldStyle(.roundedBorder).submitLabel(.go)
+                        .textFieldStyle(.roundedBorder).submitLabel(.go).focused($addressFocused)
                     Button("Go") { open() }.disabled(loading || address.isEmpty)
                 }
                 HStack {
@@ -58,7 +59,7 @@ struct LiteBrowser: View {
                         if route != "direct", route != "tailnet", !exitNodes.contains(where: { $0.id == route }) {
                             Text("Exit unavailable").tag(route)
                         }
-                    }.pickerStyle(.menu).disabled(loading)
+                    }.pickerStyle(.menu).fixedSize(horizontal: true, vertical: false).disabled(loading)
                     Spacer()
                     Button { navigation.back() } label: { Image(systemName: "chevron.left") }
                         .accessibilityLabel("Back")
@@ -70,7 +71,11 @@ struct LiteBrowser: View {
             }.padding(.horizontal).padding(.vertical, 5)
             if !error.isEmpty { Text(error).font(.footnote).foregroundStyle(.orange).padding(.horizontal) }
             if let page {
-                LiteWebView(page: page, navigation: navigation, report: { error = $0 }, updateAddress: { address = $0 }).id(page.id)
+                LiteWebView(page: page, navigation: navigation, report: { message in
+                    if self.page?.id == page.id { error = message }
+                }, updateAddress: { url in
+                    if self.page?.id == page.id, !addressFocused { address = url }
+                }).id(page.id)
             } else if loading {
                 ProgressView("Opening…").frame(maxHeight: .infinity)
             } else {
@@ -97,6 +102,7 @@ struct LiteBrowser: View {
 
     private func open(rebuild: Bool = false) {
         guard #available(iOS 17, *) else { return }
+        addressFocused = false
         let typed = address.trimmingCharacters(in: .whitespacesAndNewlines)
         let urlText = typed.contains("://") ? typed : "https://" + typed
         guard let url = URL(string: urlText), let scheme = url.scheme?.lowercased(),
@@ -108,7 +114,7 @@ struct LiteBrowser: View {
         guard !loading else { return }
         if !rebuild, page != nil, let view = navigation.view {
             error = ""
-            view.load(URLRequest(url: url))
+            navigation.load(url)
             return
         }
         let selected = route
@@ -151,6 +157,7 @@ private struct BrowserPage {
 final class BrowserNavigation {
     weak var view: WKWebView?
     func stop() { view?.stopLoading() }
+    func load(_ url: URL) { view?.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)) }
     func back() { view?.goBack() }
     func forward() { view?.goForward() }
     func reload() { view?.reload() }
@@ -178,7 +185,7 @@ private struct LiteWebView: UIViewRepresentable {
         view.navigationDelegate = context.coordinator
         view.uiDelegate = context.coordinator
         navigation.view = view
-        view.load(URLRequest(url: page.url))
+        navigation.load(page.url)
         return view
     }
 
@@ -189,6 +196,7 @@ private struct LiteWebView: UIViewRepresentable {
     final class Delegate: NSObject, WKNavigationDelegate, WKUIDelegate {
         let report: (String) -> Void
         let updateAddress: (String) -> Void
+        private var latest: WKNavigation?
         init(report: @escaping (String) -> Void, updateAddress: @escaping (String) -> Void) {
             self.report = report
             self.updateAddress = updateAddress
@@ -200,11 +208,28 @@ private struct LiteWebView: UIViewRepresentable {
             decisionHandler(scheme == "https" || scheme == "http" ? .allow : .cancel)
         }
 
+        func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+            latest = navigation
+            report("")
+        }
+
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-            if (error as NSError).code != NSURLErrorCancelled { report(error.localizedDescription) }
+            failed(navigation, error)
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            failed(navigation, error)
+        }
+
+        private func failed(_ navigation: WKNavigation?, _ error: Error) {
+            guard latest == nil || latest === navigation else { return }
+            let failure = error as NSError
+            if failure.domain == NSURLErrorDomain, failure.code == NSURLErrorCancelled { return }
+            report("\(failure.localizedDescription) (\(failure.domain) \(failure.code))")
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            guard latest === navigation else { return }
             if let url = webView.url { updateAddress(url.absoluteString) }
             report("")
         }

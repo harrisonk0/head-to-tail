@@ -17,6 +17,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	neturl "net/url"
 	"os"
 	"path"
 	"strconv"
@@ -72,6 +73,54 @@ var liteSessions = struct {
 //export H2TLiteStart
 func H2TLiteStart(control, hostname, stateDir *C.char) C.int {
 	return startEngine(control, hostname, stateDir, nil, true)
+}
+
+//export H2TLiteStatus
+func H2TLiteStatus() *C.char {
+	r := activeRuntime()
+	if r == nil || r.liteStarted == nil {
+		return H2TStatusJSON()
+	}
+	select {
+	case <-r.liteStarted:
+	default:
+		return H2TStatusJSON()
+	}
+	r.mu.RLock()
+	status := h2tStatus{State: r.state, Error: r.lastError, IPs: r.ips, AuthURL: r.authURL}
+	r.mu.RUnlock()
+	if status.State != "error" && r.ctx.Err() == nil {
+		ctx, cancel := context.WithTimeout(r.ctx, 2*time.Second)
+		defer cancel()
+		if client, err := r.server.LocalClient(); err == nil {
+			if state, err := client.StatusWithoutPeers(ctx); err == nil {
+				status.State = "starting"
+				status.AuthURL = liteRegistrationURL(state.AuthURL)
+				status.IPs = nil
+				if state.BackendState == "Running" {
+					status.State = "connected"
+					status.AuthURL = ""
+					for _, address := range state.TailscaleIPs {
+						status.IPs = append(status.IPs, address.String())
+					}
+				}
+			}
+		}
+	}
+	data, _ := json.Marshal(status)
+	return C.CString(string(data))
+}
+
+// Take the registration link directly from the connected control client, not
+// from its logs. An alias can return a different canonical HTTPS hostname.
+func liteRegistrationURL(raw string) string {
+	url, err := neturl.Parse(raw)
+	if err != nil || url.Scheme != "https" || url.Hostname() == "" || url.User != nil ||
+		url.Fragment != "" || !strings.HasPrefix(url.Path, "/register/") ||
+		strings.TrimPrefix(url.Path, "/register/") == "" {
+		return ""
+	}
+	return url.String()
 }
 
 //export H2TLiteStop

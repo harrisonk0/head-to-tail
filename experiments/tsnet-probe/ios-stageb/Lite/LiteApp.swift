@@ -80,7 +80,7 @@ private struct LiteStatus: Decodable {
 
 private struct LiteManagement: Decodable {
     struct PeerSnapshot: Decodable {
-        let devices: [H2TDevice]
+        let devices: [H2TDevice]?
         let hostname: String
     }
     struct Ping: Decodable {
@@ -107,6 +107,11 @@ final class H2TVPNController: ObservableObject {
     @Published private(set) var pingBusy: Set<String> = []
     @Published private(set) var pingResults: [String: String] = [:]
     @Published private(set) var bookmarkScope = ""
+    var registrationUsesAlias: Bool {
+        guard let url = registrationURL, let configured = URL(string: bookmarkScope) else { return false }
+        return url.host?.lowercased() != configured.host?.lowercased() || url.port != configured.port
+    }
+    private var attemptStarted = Date.distantPast
     @Published var error = ""
     private var refreshInFlight = false
     private var epoch = UUID()
@@ -138,6 +143,7 @@ final class H2TVPNController: ObservableObject {
         error = ""
         active = true
         state = "Connecting…"
+        attemptStarted = Date()
         refreshDevices()
     }
 
@@ -175,22 +181,38 @@ final class H2TVPNController: ObservableObject {
         let token = epoch
         Task {
             defer { refreshInFlight = false }
-            guard let status: LiteStatus = try? LiteBridge.decode(H2TStatusJSON()), token == epoch else { return }
-            registrationURL = status.authURL
-            running = status.state == "connected"
+            let status = try? await Task.detached {
+                try LiteBridge.decode(H2TLiteStatus()) as LiteStatus
+            }.value
+            guard let status, token == epoch else { return }
+            if registrationURL != status.authURL { registrationURL = status.authURL }
+            let live = status.state == "connected"
+            if running != live { running = live }
+            let nextState: String
             switch status.state {
             case "connected":
-                state = "Connected"
-                connectedIP = status.ips?.first ?? ""
+                nextState = "Connected"
+                let ip = status.ips?.first ?? ""
+                if connectedIP != ip { connectedIP = ip }
             case "error":
-                state = "Connection failed"
-                error = status.error ?? "Unknown engine error."
+                nextState = "Connection failed"
+                let message = status.error ?? "Unknown engine error."
+                if error != message { error = message }
             default:
-                state = registrationURL == nil ? "Connecting…" : "Waiting for approval"
+                if registrationURL != nil {
+                    nextState = "Waiting for approval"
+                } else if Date().timeIntervalSince(attemptStarted) > 25 {
+                    nextState = "Still waiting for Headscale"
+                } else {
+                    nextState = "Connecting…"
+                }
             }
-            if running, let result = try? await Self.manage("status"), token == epoch, result.ok, let snapshot = result.snapshot {
-                devices = snapshot.devices
-                hostname = snapshot.hostname
+            if state != nextState { state = nextState }
+            if !live, !devices.isEmpty { devices = [] }
+            if live, let result = try? await Self.manage("status"), token == epoch, result.ok,
+               let snapshot = result.snapshot, let peers = snapshot.devices {
+                if devices != peers { devices = peers }
+                if hostname != snapshot.hostname { hostname = snapshot.hostname }
             }
         }
     }
@@ -226,6 +248,8 @@ struct HeadToTailLiteApp: App {
     @AppStorage("headscaleControlURL") private var server = ""
     @AppStorage("headscaleNodeName") private var name = "head-to-tail-lite"
     @State private var selectedTab = "home"
+    @Environment(\.openURL) private var openURL
+    @State private var showApprovalHost = false
 
     var body: some Scene {
         WindowGroup {
@@ -236,7 +260,13 @@ struct HeadToTailLiteApp: App {
                             Label(vpn.state, systemImage: vpn.running ? "checkmark.shield.fill" : "shield")
                                 .font(.title2.bold()).foregroundStyle(vpn.running ? H2TStyle.mint : .secondary)
                             if !vpn.connectedIP.isEmpty { Text(vpn.connectedIP).font(.system(.body, design: .monospaced)) }
-                            if let url = vpn.registrationURL { Link("Approve this device", destination: url) }
+                            if let url = vpn.registrationURL {
+                                if vpn.registrationUsesAlias {
+                                    Button("Approve this device") { showApprovalHost = true }
+                                } else {
+                                    Link("Approve this device", destination: url)
+                                }
+                            }
                             if vpn.active {
                                 Button("Disconnect", role: .destructive) { vpn.disconnect() }.disabled(vpn.busy)
                             } else {
@@ -281,6 +311,12 @@ struct HeadToTailLiteApp: App {
                 }.tabItem { Label("Settings", systemImage: "gearshape.fill") }.tag("settings")
             }
             .environmentObject(admin)
+            .alert("Open the Headscale approval page?", isPresented: $showApprovalHost) {
+                Button("Continue") { if let url = vpn.registrationURL { openURL(url) } }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Headscale sent the approval page at \(vpn.registrationURL?.host ?? ""). Continue if you recognise that server.")
+            }
             .tint(H2TStyle.mint)
             .onChange(of: admin.enabled) { if !$0 && selectedTab == "admin" { selectedTab = "settings" } }
             .onAppear { admin.refresh() }
