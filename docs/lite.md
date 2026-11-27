@@ -37,6 +37,12 @@ This creates `experiments/tsnet-probe/ios-stageb/dist/HeadToTailLite-iOS-unsigne
 
 Devices, pings, favourites and Headscale Admin share the full app’s views. Admin requires a reachable HTTPS management endpoint and a separate admin API key. Settings and credentials are stored per edition. If iOS suspends Lite, sessions may need to reconnect. Other apps continue using the device’s usual network.
 
+## Recent connections and saved services
+
+Home lists the last 16 successful connections. Tap an entry to reopen its URL or fill in its connection form, including the last folder for file shares. Use the bookmark button while connected to save a named service. Saved services appear on Home and on a matching peer’s device screen. Swipe a row to forget it.
+
+Connection details, passwords, imported SSH keys and passphrases stay in the on-device Keychain. Recent connections and saved services are scoped to the configured Headscale server. Reopening an entry starts a new connection.
+
 ## Development checks
 
 ```sh

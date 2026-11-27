@@ -154,6 +154,7 @@ private final class RDPSession: ObservableObject {
 }
 
 struct LiteRDP: View {
+    @EnvironmentObject private var presets: LitePresets
     @ObservedObject var vpn: H2TVPNController
     @StateObject private var session = RDPSession()
     @State private var settings: RDPSettings
@@ -162,9 +163,16 @@ struct LiteRDP: View {
     @State private var showKeyboard = false
     @State private var text = ""
 
-    init(vpn: H2TVPNController, host: String) {
+    init(vpn: H2TVPNController, host: String, preset: LitePreset? = nil) {
         self.vpn = vpn
-        _settings = State(initialValue: RDPSettings(host: host))
+        let details = preset?.details ?? LiteConnection(host: host)
+        _settings = State(initialValue: RDPSettings(host: details.host, port: details.port,
+            user: details.username, password: details.password, domain: details.domain))
+    }
+
+    private var activePreset: LitePreset {
+        LitePreset(tool: .rdp, scope: vpn.connectionScope, details: LiteConnection(host: settings.host,
+            port: settings.port, username: settings.user, password: settings.password, domain: settings.domain))
     }
 
     var body: some View {
@@ -190,6 +198,7 @@ struct LiteRDP: View {
                     ToolbarItem(placement: .navigationBarTrailing) {
                         Button("Disconnect") { session.stop() }
                     }
+                    ToolbarItem(placement: .navigationBarTrailing) { LiteSaveService(preset: activePreset) }
                 }
             } else {
                 Form {
@@ -220,6 +229,7 @@ struct LiteRDP: View {
             settings.password = ""
         }
         .onChange(of: vpn.running) { if !$0 { session.stop() } }
+        .onChange(of: session.connected) { if $0 { presets.remember(activePreset) } }
         .onChange(of: session.untrusted) { if !$0.isEmpty { trustPrompt = true } }
         .onReceive(Timer.publish(every: 0.08, on: .main, in: .common).autoconnect()) { _ in session.refresh() }
         .alert("Verify Windows certificate", isPresented: $trustPrompt) {

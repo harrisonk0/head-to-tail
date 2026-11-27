@@ -1,8 +1,10 @@
 import QuickLook
+import Security
 import SwiftUI
 import UniformTypeIdentifiers
+import UIKit
 
-struct LiteConnection {
+struct LiteConnection: Codable {
     var host = ""
     var port = ""
     var username = ""
@@ -91,6 +93,7 @@ private struct LiteTrust: Identifiable {
 }
 
 struct LiteFiles: View {
+    @EnvironmentObject private var presets: LitePresets
     @ObservedObject var vpn: H2TVPNController
     @State private var connection: LiteConnection
     @State private var protocolName = "sftp"
@@ -100,13 +103,16 @@ struct LiteFiles: View {
     @State private var error = ""
     @State private var importing = false
     @State private var downloaded: LiteDownload?
-    @State private var exporting = false
+    @State private var sharing = false
+    @State private var activePreset: LitePreset?
     @State private var trust: LiteTrust?
     @State private var showingTrust = false
 
-    init(vpn: H2TVPNController, host: String = "") {
+    init(vpn: H2TVPNController, host: String = "", preset: LitePreset? = nil) {
         self.vpn = vpn
-        _connection = State(initialValue: LiteConnection(host: host))
+        _connection = State(initialValue: preset?.details ?? LiteConnection(host: host))
+        _protocolName = State(initialValue: preset?.tool == .smb ? "smb" : "sftp")
+        _folder = State(initialValue: preset?.folder ?? "/")
     }
 
     var body: some View {
@@ -146,12 +152,12 @@ struct LiteFiles: View {
                     Picker("Protocol", selection: $protocolName) {
                         Text("SFTP").tag("sftp")
                         Text("SMB").tag("smb")
-                    }.onChange(of: protocolName) { _ in connection.port = "" }
+                    }.onChange(of: protocolName) { _ in connection.port = ""; folder = "/" }
                     LiteConnectionFields(connection: $connection, smb: protocolName == "smb")
                     if protocolName == "sftp" {
                         TextField("Start folder", text: $folder).h2tInput()
                     }
-                    Button("Open files") { list(protocolName == "smb" ? "/" : folder) }
+                    Button("Open files") { list(folder) }
                         .disabled(!vpn.running || busy || connection.request("list", smb: protocolName == "smb") == nil)
                 }
             }
@@ -161,11 +167,15 @@ struct LiteFiles: View {
         }
         .navigationTitle("Files")
         .toolbar {
+            if files != nil, let activePreset {
+                ToolbarItem(placement: .navigationBarTrailing) { LiteSaveService(preset: activePreset) }
+            }
             if files != nil {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Menu {
                         Button("Refresh folder") { list(folder) }
-                        Button("Close share") { files = nil; folder = "/" }
+                        Button("Close share") { files = nil }
+
                     } label: { Image(systemName: "ellipsis.circle").accessibilityLabel("Folder actions") }
                     .disabled(busy)
                 }
@@ -194,18 +204,26 @@ struct LiteFiles: View {
                 run(request, imported: selected)
             } catch { self.error = error.localizedDescription }
         }
-        .sheet(item: $downloaded, onDismiss: { exporting = false }) { file in
+        .sheet(item: $downloaded, onDismiss: { sharing = false }) { file in
             H2TNavigation {
-                VStack {
-                    LiteQuickLook(url: file.url)
-                    Button("Save to Files") { exporting = true }.padding()
-                }
-                .navigationTitle(file.url.lastPathComponent)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { downloaded = nil } } }
-                .sheet(isPresented: $exporting) {
-                    LiteDocumentExport(url: file.url) { exporting = false }
-                }
+                LiteQuickLook(url: file.url)
+                    .navigationTitle(file.url.lastPathComponent)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .navigationBarLeading) { Button("Done") { downloaded = nil } }
+                        ToolbarItem(placement: .navigationBarTrailing) {
+                            if #available(iOS 16, *) {
+                                ShareLink(item: file.url) {
+                                    Label("Share file", systemImage: "square.and.arrow.up")
+                                }
+                            } else {
+                                Button { sharing = true } label: {
+                                    Label("Share file", systemImage: "square.and.arrow.up")
+                                }
+                            }
+                        }
+                    }
+                    .sheet(isPresented: $sharing) { LiteFileShare(file: file) }
             }
         }
         .confirmationDialog("Verify SSH host key", isPresented: $showingTrust, titleVisibility: .visible) {
@@ -254,6 +272,8 @@ struct LiteFiles: View {
         guard !busy else { return }
         busy = true
         error = ""
+        let selected = LitePreset(tool: protocolName == "smb" ? .smb : .sftp,
+                                  scope: vpn.connectionScope, details: connection, folder: request.path)
         Task {
             let access = imported?.startAccessingSecurityScopedResource() ?? false
             defer { busy = false; if access { imported?.stopAccessingSecurityScopedResource() } }
@@ -273,6 +293,8 @@ struct LiteFiles: View {
             switch request.action {
             case "list":
                 folder = request.path
+                activePreset = selected
+                presets.remember(selected)
                 files = (reply.files ?? []).sorted {
                     if $0.directory != $1.directory { return $0.directory }
                     return $0.name.localizedStandardCompare($1.name) == .orderedAscending
@@ -312,26 +334,17 @@ private struct LiteQuickLook: UIViewControllerRepresentable {
     }
 }
 
-private struct LiteDocumentExport: UIViewControllerRepresentable {
-    let url: URL
-    let finished: () -> Void
-
-    func makeCoordinator() -> Coordinator { Coordinator(finished: finished) }
-
-    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        let picker = UIDocumentPickerViewController(forExporting: [url], asCopy: true)
-        picker.delegate = context.coordinator
-        return picker
+private struct LiteFileShare: UIViewControllerRepresentable {
+    let file: LiteDownload
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        let controller = UIActivityViewController(activityItems: [file.url], applicationActivities: nil)
+        controller.completionWithItemsHandler = { [file] _, _, _, _ in
+            // Keep the downloaded file available until the share action finishes.
+            withExtendedLifetime(file) {}
+        }
+        return controller
     }
-
-    func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
-
-    final class Coordinator: NSObject, UIDocumentPickerDelegate {
-        let finished: () -> Void
-        init(finished: @escaping () -> Void) { self.finished = finished }
-        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { finished() }
-        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { finished() }
-    }
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 
 // Adapted from Pockterm’s RemoteFileRow and FilesBrowserView (Apache-2.0).
@@ -385,5 +398,211 @@ private struct PocktermPathBar: View {
         .font(.system(.footnote, design: .monospaced))
         .foregroundStyle(.secondary)
         .padding(.vertical, 6)
+    }
+}
+
+enum LiteTool: String, Codable {
+    case web = "Browser", ssh = "SSH", sftp = "SFTP", smb = "SMB", vnc = "VNC", rdp = "RDP"
+
+    var icon: String {
+        switch self {
+        case .web: return "globe"
+        case .ssh: return "terminal"
+        case .sftp, .smb: return "folder"
+        case .vnc, .rdp: return "desktopcomputer"
+        }
+    }
+}
+
+struct LitePreset: Codable, Identifiable {
+    var id = UUID()
+    var tool: LiteTool
+    var scope: String
+    var details = LiteConnection()
+    var address = ""
+    var route = "tailnet"
+    var folder = "/"
+    var name: String?
+
+    var title: String {
+        if let name { return name }
+        if tool == .web { return URL(string: address)?.host ?? "Website" }
+        return details.host
+    }
+
+    func matches(_ other: Self) -> Bool {
+        tool == other.tool && scope == other.scope && details.host.lowercased() == other.details.host.lowercased()
+            && details.port == other.details.port && details.username == other.details.username
+            && details.domain == other.details.domain && details.share == other.details.share
+            && details.login == other.details.login
+            && address == other.address && route == other.route && folder == other.folder
+    }
+}
+
+@MainActor
+final class LitePresets: ObservableObject {
+    private struct Records: Codable {
+        var recent: [LitePreset] = []
+        var saved: [LitePreset] = []
+    }
+
+    @Published private var records = Records()
+    @Published private(set) var error = ""
+
+    private static var query: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: (Bundle.main.bundleIdentifier ?? "dev.headtotail.ios.lite") + ".connections",
+         kSecAttrAccount as String: "connections-v1",
+         kSecAttrSynchronizable as String: false]
+    }
+
+    init() { reload() }
+
+    func reload() {
+        do {
+            records = try Self.load()
+            error = ""
+        } catch { self.error = error.localizedDescription }
+    }
+
+    func recent(in scope: String) -> [LitePreset] { records.recent.filter { $0.scope == scope } }
+    func saved(in scope: String) -> [LitePreset] { records.saved.filter { $0.scope == scope } }
+
+    func saved(for device: H2TDevice, in scope: String) -> [LitePreset] {
+        let names = Set((device.ips + [device.dnsName]).filter { !$0.isEmpty }.map { $0.lowercased() })
+        return saved(in: scope).filter { item in
+            let host = item.tool == .web ? URL(string: item.address)?.host : item.details.host
+            return host.map { names.contains($0.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]"))) } ?? false
+        }
+    }
+
+    func remember(_ preset: LitePreset) {
+        change {
+            $0.recent.removeAll { $0.matches(preset) }
+            $0.recent.insert(preset, at: 0)
+            $0.recent = Array($0.recent.prefix(16))
+        }
+    }
+
+    func save(_ preset: LitePreset, name: String) {
+        var saved = preset
+        saved.id = UUID()
+        saved.name = name
+        change {
+            if let index = $0.saved.firstIndex(where: { $0.name == name && $0.matches(preset) }) {
+                saved.id = $0.saved[index].id
+                $0.saved[index] = saved
+            } else {
+                $0.saved.insert(saved, at: 0)
+            }
+        }
+    }
+
+    func forget(_ id: UUID, saved: Bool) {
+        change {
+            if saved { $0.saved.removeAll { $0.id == id } }
+            else { $0.recent.removeAll { $0.id == id } }
+        }
+    }
+
+    private static func load() throws -> Records {
+        var lookup = query
+        lookup[kSecReturnData as String] = true
+        lookup[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(lookup as CFDictionary, &result)
+        if status == errSecItemNotFound { return Records() }
+        guard status == errSecSuccess, let data = result as? Data else {
+            throw LiteBridge.Failure(message: "Could not read saved connections from Keychain (\(status)).")
+        }
+        return try JSONDecoder().decode(Records.self, from: data)
+    }
+
+    private func change(_ edit: (inout Records) -> Void) {
+        do {
+            var updated = try Self.load()
+            edit(&updated)
+            let data = try JSONEncoder().encode(updated)
+            let query = Self.query
+            let values = [kSecValueData as String: data]
+            var status = SecItemUpdate(query as CFDictionary, values as CFDictionary)
+            if status == errSecItemNotFound {
+                var item = query
+                item[kSecValueData as String] = data
+                item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+                status = SecItemAdd(item as CFDictionary, nil)
+            }
+            guard status == errSecSuccess else {
+                throw LiteBridge.Failure(message: "Could not save connections to Keychain (\(status)).")
+            }
+            records = updated
+            error = ""
+        } catch { self.error = error.localizedDescription }
+    }
+}
+
+struct LiteSaveService: View {
+    @EnvironmentObject private var presets: LitePresets
+    let preset: LitePreset
+    @State private var showing = false
+    @State private var name = ""
+
+    var body: some View {
+        Button {
+            name = preset.title
+            showing = true
+        } label: {
+            Label("Save as Service", systemImage: "bookmark")
+                .labelStyle(.iconOnly)
+        }
+        .accessibilityLabel("Save as Service")
+        .sheet(isPresented: $showing) {
+            H2TNavigation {
+                Form {
+                    TextField("Service name", text: $name)
+                    if !presets.error.isEmpty { Text(presets.error).foregroundStyle(.orange) }
+                }
+                .navigationTitle("Save as Service")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { showing = false } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Save") {
+                            presets.save(preset, name: name.trimmingCharacters(in: .whitespacesAndNewlines))
+                            if presets.error.isEmpty { showing = false }
+                        }.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct LitePresetRow: View {
+    @EnvironmentObject private var presets: LitePresets
+    @ObservedObject var vpn: H2TVPNController
+    let preset: LitePreset
+
+    var body: some View {
+        NavigationLink {
+            switch preset.tool {
+            case .web: LiteBrowser(vpn: vpn, url: preset.address, initialRoute: preset.route)
+            case .ssh: LiteTerminal(vpn: vpn, preset: preset)
+            case .sftp, .smb: LiteFiles(vpn: vpn, preset: preset)
+            case .vnc: LiteDesktop(vpn: vpn, preset: preset)
+            case .rdp: LiteRDP(vpn: vpn, host: preset.details.host, preset: preset)
+            }
+        } label: {
+            Label {
+                VStack(alignment: .leading) {
+                    Text(preset.title)
+                    Text(preset.tool.rawValue + (preset.name != nil && !preset.details.host.isEmpty ? " · " + preset.details.host : ""))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            } icon: { Image(systemName: preset.tool.icon) }
+        }
+        .swipeActions {
+            Button("Forget", role: .destructive) { presets.forget(preset.id, saved: preset.name != nil) }
+        }
     }
 }

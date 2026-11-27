@@ -924,6 +924,9 @@ struct H2TEmptyView: View {
 }
 
 struct H2TPeerDetailView: View {
+    #if H2T_LITE
+    @EnvironmentObject private var presets: LitePresets
+    #endif
     @EnvironmentObject var admin: H2TAdminStore
     @ObservedObject var vpn: H2TVPNController
     let device: H2TDevice
@@ -991,6 +994,14 @@ struct H2TPeerDetailView: View {
                     NavigationLink("SSH terminal") { LiteTerminal(vpn: vpn, host: device.address) }
                     NavigationLink("Files") { LiteFiles(vpn: vpn, host: device.address) }
                     NavigationLink("Remote desktop") { LiteDesktop(vpn: vpn, initialHost: device.address) }
+                }
+            }
+            #endif
+            #if H2T_LITE
+            let saved = presets.saved(for: device, in: vpn.connectionScope)
+            if !saved.isEmpty {
+                Section("Saved Services") {
+                    ForEach(saved) { LitePresetRow(vpn: vpn, preset: $0) }
                 }
             }
             #endif

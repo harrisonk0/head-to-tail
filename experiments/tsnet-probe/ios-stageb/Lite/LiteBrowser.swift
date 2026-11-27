@@ -3,11 +3,13 @@ import SwiftUI
 import WebKit
 
 struct LiteBrowser: View {
+    @EnvironmentObject private var presets: LitePresets
     @ObservedObject var vpn: H2TVPNController
     @State private var address: String
     @FocusState private var addressFocused: Bool
     @State private var route = "tailnet"
     @State private var page: BrowserPage?
+    @State private var activePreset: LitePreset?
     @State private var error = ""
     @State private var loading = false
     @State private var generation = UUID()
@@ -15,10 +17,11 @@ struct LiteBrowser: View {
     @State private var navigation = BrowserNavigation()
     private let initialURL: String
 
-    init(vpn: H2TVPNController, url: String = "") {
+    init(vpn: H2TVPNController, url: String = "", initialRoute: String = "tailnet") {
         self.vpn = vpn
         self.initialURL = url
         _address = State(initialValue: url)
+        _route = State(initialValue: initialRoute)
     }
 
     private var exitNodes: [H2TDevice] { vpn.devices.filter { $0.exitNodeOption && $0.online } }
@@ -27,6 +30,11 @@ struct LiteBrowser: View {
         Group { browser }
             .navigationTitle("Browser")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if let activePreset {
+                    ToolbarItem(placement: .navigationBarTrailing) { LiteSaveService(preset: activePreset) }
+                }
+            }
             .onAppear {
                 guard !started else { return }
                 started = true
@@ -74,7 +82,12 @@ struct LiteBrowser: View {
                 LiteWebView(page: page, navigation: navigation, report: { message in
                     if self.page?.id == page.id { error = message }
                 }, updateAddress: { url in
-                    if self.page?.id == page.id, !addressFocused { address = url }
+                    guard self.page?.id == page.id,
+                          let loaded = URL(string: url), loaded.user == nil, loaded.password == nil else { return }
+                    if !addressFocused { address = url }
+                    let selected = LitePreset(tool: .web, scope: vpn.connectionScope, address: url, route: route)
+                    activePreset = selected
+                    presets.remember(selected)
                 }).id(page.id)
             } else if loading {
                 ProgressView("Opening…").frame(maxHeight: .infinity)
@@ -94,6 +107,7 @@ struct LiteBrowser: View {
         navigation.stop()
         if let page, let port = page.port { release(port: port, password: page.password) }
         page = nil
+        activePreset = nil
     }
 
     private func release(port: UInt16, password: String) {
@@ -245,22 +259,40 @@ private struct LiteWebView: UIViewRepresentable {
 }
 
 struct LiteDesktop: View {
+    @EnvironmentObject private var presets: LitePresets
     @ObservedObject var vpn: H2TVPNController
-    var initialHost = ""
+    private let preset: LitePreset?
     @State private var host = ""
+    @State private var activePreset: LitePreset?
     @State private var port = ""
     @State private var error = ""
     @State private var page: VNCPage?
     @State private var busy = false
     @State private var generation = UUID()
 
+    init(vpn: H2TVPNController, initialHost: String = "", preset: LitePreset? = nil) {
+        self.vpn = vpn
+        self.preset = preset
+        _host = State(initialValue: preset?.details.host ?? initialHost)
+        _port = State(initialValue: preset?.details.port ?? "")
+    }
+
     var body: some View {
         Group {
             if let page {
-                VNCWebView(page: page) { error = $0 }
-                    .toolbar {
-                        ToolbarItem(placement: .navigationBarTrailing) { Button("Close", action: stop) }
+                VNCWebView(page: page, report: { error = $0 }, connected: { username, password in
+                    guard self.page?.url == page.url else { return }
+                    let connection = LiteConnection(host: host, port: port, username: username, password: password)
+                    let selected = LitePreset(tool: .vnc, scope: vpn.connectionScope, details: connection)
+                    activePreset = selected
+                    presets.remember(selected)
+                })
+                .toolbar {
+                    ToolbarItem(placement: .navigationBarTrailing) { Button("Close", action: stop) }
+                    if let activePreset {
+                        ToolbarItem(placement: .navigationBarTrailing) { LiteSaveService(preset: activePreset) }
                     }
+                }
             } else {
                 Form {
                     Section("VNC") {
@@ -277,7 +309,6 @@ struct LiteDesktop: View {
             if !error.isEmpty { Text(error).font(.footnote).foregroundStyle(.orange) }
         }
         .navigationTitle("Remote desktop")
-        .onAppear { if host.isEmpty { host = initialHost } }
         .onDisappear(perform: stop)
         .onChange(of: vpn.running) { if !$0 { stop() } }
     }
@@ -285,6 +316,7 @@ struct LiteDesktop: View {
     private func stop() {
         generation = UUID()
         busy = false
+        activePreset = nil
         if let page {
             release(port: page.port, secret: page.secret)
             self.page = nil
@@ -317,7 +349,12 @@ struct LiteDesktop: View {
             }
             busy = false
             if result.port > 0 {
-                page = VNCPage(port: result.port, secret: result.password)
+                let cached = preset?.details ?? presets.recent(in: vpn.connectionScope).first {
+                    $0.tool == .vnc && $0.details.host == host && $0.details.port == port
+                }?.details
+                page = VNCPage(port: result.port, secret: result.password,
+                    username: cached?.host == host && cached?.port == port ? cached?.username ?? "" : "",
+                    password: cached?.host == host && cached?.port == port ? cached?.password ?? "" : "")
             } else { error = result.error }
         }
     }
@@ -326,16 +363,32 @@ struct LiteDesktop: View {
 private struct VNCPage {
     let port: UInt16
     let secret: String
+    let username: String
+    let password: String
     var url: URL { URL(string: "http://127.0.0.1:\(port)/\(secret)/vnc.html")! }
 }
 
 private struct VNCWebView: UIViewRepresentable {
     let page: VNCPage
     let report: (String) -> Void
-    func makeCoordinator() -> Delegate { Delegate(page: page, report: report) }
+    let connected: (String, String) -> Void
+
+    func makeCoordinator() -> Delegate { Delegate(page: page, report: report, connected: connected) }
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
+        config.userContentController.add(context.coordinator, name: "liteVNCConnected")
+        if let data = try? JSONEncoder().encode(["username": page.username, "password": page.password]),
+           let scriptURL = try? JSONEncoder().encode(page.url.absoluteString) {
+            let source = """
+            if (location.href === \(String(decoding: scriptURL, as: UTF8.self))) {
+                window.liteVNCSavedCredentials = JSON.parse(new TextDecoder().decode(
+                    Uint8Array.from(atob("\(data.base64EncodedString())"), c => c.charCodeAt(0))));
+            }
+            """
+            config.userContentController.addUserScript(WKUserScript(source: source,
+                injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
         let view = WKWebView(frame: .zero, configuration: config)
         view.navigationDelegate = context.coordinator
         view.load(URLRequest(url: page.url))
@@ -344,16 +397,31 @@ private struct VNCWebView: UIViewRepresentable {
 
     func updateUIView(_ view: WKWebView, context: Context) {}
 
-    final class Delegate: NSObject, WKNavigationDelegate {
+    static func dismantleUIView(_ view: WKWebView, coordinator: Delegate) {
+        view.configuration.userContentController.removeScriptMessageHandler(forName: "liteVNCConnected")
+        view.stopLoading()
+    }
+
+    final class Delegate: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         let page: VNCPage
         let report: (String) -> Void
-        init(page: VNCPage, report: @escaping (String) -> Void) { self.page = page; self.report = report }
+        let connected: (String, String) -> Void
+        init(page: VNCPage, report: @escaping (String) -> Void, connected: @escaping (String, String) -> Void) {
+            self.page = page
+            self.report = report
+            self.connected = connected
+        }
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             decisionHandler(action.request.url == page.url ? .allow : .cancel)
         }
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
             report("Could not open the VNC viewer.")
+        }
+        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard message.frameInfo.isMainFrame, message.frameInfo.request.url == page.url,
+                  let credentials = message.body as? [String: String] else { return }
+            connected(credentials["username"] ?? "", credentials["password"] ?? "")
         }
     }
 }

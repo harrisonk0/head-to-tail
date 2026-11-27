@@ -29,7 +29,20 @@ old = "{ shared: UI.getSetting('shared'),"
 new = "{ wsProtocols: ['binary'], shared: UI.getSetting('shared'),"
 code = ui.read_text()
 assert code.count(old) == 1
-ui.write_text(code.replace(old, new))
+code = code.replace(old, new)
+code = code.replace("    connectFinished(e) {", """    connectFinished(e) {
+        window.webkit?.messageHandlers.liteVNCConnected?.postMessage(UI.liteCredentials || {});""")
+code = code.replace("    credentials(e) {", """    credentials(e) {
+        const saved = window.liteVNCSavedCredentials;
+        delete window.liteVNCSavedCredentials;
+        if (saved && e.detail.types.every(type => saved[type] && typeof saved[type] === "string")) {
+            UI.liteCredentials = saved;
+            UI.rfb.sendCredentials(saved);
+            return;
+        }""")
+code = code.replace("        UI.rfb.sendCredentials({ username: username, password: password });",
+                    "        UI.liteCredentials = { username, password };\n        UI.rfb.sendCredentials(UI.liteCredentials);")
+ui.write_text(code)
 
 # Serve the upstream startup code as a module, with no inline script exception.
 html = out / "vnc.html"

@@ -3,9 +3,11 @@ import SwiftTerm
 import UIKit
 
 struct LiteTerminal: View {
+    @EnvironmentObject private var presets: LitePresets
     @ObservedObject var vpn: H2TVPNController
     @State private var connection: LiteConnection
     @State private var sessionID: UInt64 = 0
+    @State private var activePreset: LitePreset?
     @State private var generation = UUID()
     @State private var busy = false
     @State private var error = ""
@@ -13,20 +15,25 @@ struct LiteTerminal: View {
     @State private var fingerprint = ""
     @State private var showingTrust = false
 
-    init(vpn: H2TVPNController, host: String = "") {
+    init(vpn: H2TVPNController, host: String = "", preset: LitePreset? = nil) {
         self.vpn = vpn
-        _connection = State(initialValue: LiteConnection(host: host))
+        _connection = State(initialValue: preset?.details ?? LiteConnection(host: host))
     }
 
     var body: some View {
         Group {
             if sessionID > 0 {
                 LiteSwiftTerminal(sessionID: sessionID) { error = $0 }.id(sessionID)
-                    .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("Close", action: disconnect) } }
+                    .toolbar {
+                        ToolbarItem(placement: .navigationBarTrailing) { Button("Close", action: disconnect) }
+                        if let activePreset {
+                            ToolbarItem(placement: .navigationBarTrailing) { LiteSaveService(preset: activePreset) }
+                        }
+                    }
             } else {
                 Form {
                     Section("SSH server") {
-                        LiteConnectionFields(connection: $connection, smb: false)
+                        LiteConnectionFields(connection: $connection, smb: false).disabled(busy || showingTrust)
                         Button(busy ? "Connecting…" : "Open terminal") {
                             if let request = connection.request("ssh") { connect(request) }
                         }.disabled(!vpn.running || busy || connection.request("ssh") == nil)
@@ -59,6 +66,7 @@ struct LiteTerminal: View {
         busy = true
         error = ""
         let token = generation
+        let selected = LitePreset(tool: .ssh, scope: vpn.connectionScope, details: connection)
         Task {
             let result = await LiteBridge.command(request)
             guard token == generation else {
@@ -71,6 +79,8 @@ struct LiteTerminal: View {
                 fingerprint = result.fingerprint
                 showingTrust = true
             } else if result.id > 0 {
+                activePreset = selected
+                presets.remember(selected)
                 sessionID = result.id
             } else { error = result.error }
         }
@@ -81,6 +91,7 @@ struct LiteTerminal: View {
         busy = false
         let old = sessionID
         sessionID = 0
+        activePreset = nil
         if old > 0 { Task { _ = await LiteBridge.command(.init(action: "sshClose", id: old)) } }
     }
 }

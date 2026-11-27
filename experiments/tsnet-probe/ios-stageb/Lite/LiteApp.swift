@@ -111,6 +111,12 @@ final class H2TVPNController: ObservableObject {
         guard let url = registrationURL, let configured = URL(string: bookmarkScope) else { return false }
         return url.host?.lowercased() != configured.host?.lowercased() || url.port != configured.port
     }
+    var connectionScope: String {
+        if active, !bookmarkScope.isEmpty { return bookmarkScope }
+        return (UserDefaults.standard.string(forKey: "headscaleControlURL") ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+    }
     private var attemptStarted = Date.distantPast
     @Published var error = ""
     private var refreshInFlight = false
@@ -245,11 +251,19 @@ struct HeadToTailLiteApp: App {
     @Environment(\.scenePhase) private var phase
     @StateObject private var vpn = H2TVPNController()
     @StateObject private var admin = H2TAdminStore()
+    @StateObject private var presets = LitePresets()
     @AppStorage("headscaleControlURL") private var server = ""
     @AppStorage("headscaleNodeName") private var name = "head-to-tail-lite"
     @State private var selectedTab = "home"
     @Environment(\.openURL) private var openURL
     @State private var showApprovalHost = false
+
+    private var versionFooter: String {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+        guard let version, let build else { return "Head to Tail Lite" }
+        return "Head to Tail Lite \(version) (build \(build))"
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -285,6 +299,17 @@ struct HeadToTailLiteApp: App {
                             NavigationLink("SSH terminal") { LiteTerminal(vpn: vpn) }
                             NavigationLink("Remote desktop") { LiteDesktop(vpn: vpn) }
                         }
+                        Section("Recent Connections") {
+                            let recent = presets.recent(in: vpn.connectionScope)
+                            if recent.isEmpty { Text("Your successful connections will appear here.").foregroundStyle(.secondary) }
+                            ForEach(recent) { LitePresetRow(vpn: vpn, preset: $0) }
+                        }
+                        Section("Saved Services") {
+                            let saved = presets.saved(in: vpn.connectionScope)
+                            if saved.isEmpty { Text("Use Save as Service while connected to keep a shortcut here.").foregroundStyle(.secondary) }
+                            ForEach(saved) { LitePresetRow(vpn: vpn, preset: $0) }
+                        }
+                        if !presets.error.isEmpty { Text(presets.error).foregroundStyle(.orange) }
                         H2TPinnedDevices(vpn: vpn)
                     }
                     .navigationTitle("Head to Tail Lite")
@@ -302,15 +327,21 @@ struct HeadToTailLiteApp: App {
                             TextField("Device name", text: $name).h2tInput()
                             if vpn.running { Button("Rename this device") { vpn.rename(name) } }
                         }
-                        Section("Administration") {
+                        Section {
                             NavigationLink(admin.enabled ? "Administrator connection" : "Add administrator access") {
                                 H2TAdminAccessView()
                             }
+                        } header: {
+                            Text("Administration")
+                        } footer: {
+                            Text(versionFooter)
                         }
                     }.navigationTitle("Settings")
                 }.tabItem { Label("Settings", systemImage: "gearshape.fill") }.tag("settings")
             }
             .environmentObject(admin)
+            .environmentObject(presets)
+            .onChange(of: phase) { if $0 == .active { presets.reload() } }
             .alert("Open the Headscale approval page?", isPresented: $showApprovalHost) {
                 Button("Continue") { if let url = vpn.registrationURL { openURL(url) } }
                 Button("Cancel", role: .cancel) {}
