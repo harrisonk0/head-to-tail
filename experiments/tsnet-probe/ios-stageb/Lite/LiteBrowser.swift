@@ -222,7 +222,6 @@ private struct LiteWebView: UIViewRepresentable {
 struct LiteDesktop: View {
     @ObservedObject var vpn: H2TVPNController
     var initialHost = ""
-    @AppStorage("liteDesktopGatewayURL") private var gateway = ""
     @State private var host = ""
     @State private var port = ""
     @State private var user = ""
@@ -249,12 +248,8 @@ struct LiteDesktop: View {
                         Button(busy ? "Connecting…" : "Connect to VNC", action: connect)
                             .disabled(busy || !vpn.running || host.isEmpty)
                     }
-                    Section {
-                        TextField("https://desktop.example.net", text: $gateway).h2tInput(url: true)
-                        NavigationLink("Open remote desktop gateway") { LiteBrowser(vpn: vpn, url: gateway) }
-                            .disabled(gateway.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    } header: { Text("RDP via Guacamole") } footer: {
-                        Text("Enter the URL of an Apache Guacamole server on your tailnet. The gateway handles the desktop connection and login.")
+                    Section("RDP") {
+                        NavigationLink("Open Windows Remote Desktop") { LiteRDP(vpn: vpn, host: host) }
                     }
                 }
             }

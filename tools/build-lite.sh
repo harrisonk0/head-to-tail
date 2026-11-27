@@ -27,6 +27,7 @@ mkdir -p "$module/build/ios-lite" "$project/dist"
         go build -tags h2tlite -trimpath -modfile="$work/headtotail.mod" -buildmode=c-archive \
         -o build/ios-lite/libheadtotaillite.a .
 )
+bash "$root/tools/build-lite-rdp.sh"
 xcrun xcodebuild -project "$project/HeadToTail.xcodeproj" -scheme HeadToTailLite \
     -configuration Release -destination 'generic/platform=iOS' \
     -derivedDataPath "$project/DerivedData/Lite" CODE_SIGNING_ALLOWED=NO build
@@ -34,6 +35,9 @@ xcrun xcodebuild -project "$project/HeadToTail.xcodeproj" -scheme HeadToTailLite
 app="$project/DerivedData/Lite/Build/Products/Release-iphoneos/HeadToTailLite.app"
 mkdir "$work/Payload"
 ditto "$app" "$work/Payload/HeadToTailLite.app"
+mkdir -p "$work/Payload/HeadToTailLite.app/ThirdPartyNotices"
+cp "$module/build/rdp/freerdp/LICENSE" "$work/Payload/HeadToTailLite.app/ThirdPartyNotices/FreeRDP-LICENSE"
+cp "$module/build/rdp/openssl/LICENSE.txt" "$work/Payload/HeadToTailLite.app/ThirdPartyNotices/OpenSSL-LICENSE"
 # Remove local debug paths from the binaries that ship in the unsigned archive.
 xcrun strip -S "$work/Payload/HeadToTailLite.app/HeadToTailLite"
 output="$project/dist/HeadToTailLite-iOS-unsigned.ipa"

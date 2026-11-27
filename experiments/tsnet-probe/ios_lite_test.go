@@ -138,6 +138,17 @@ func TestLiteRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkLiteEcho(t, ctx, conn)
+	var rdp liteReply
+	if err := openLiteRDP(ctx, runtime, peerAddr, &rdp); err != nil {
+		t.Fatal(err)
+	}
+	socket := os.NewFile(uintptr(rdp.ID), "rdp-check")
+	conn, err = net.FileConn(socket)
+	socket.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkLiteEcho(t, ctx, conn)
 	testLiteDesktop(t, ctx, runtime, peerAddr)
 	testLiteSFTP(t, ctx, runtime, peer, dnsName)
 	if conn, err := liteDial(ctx, runtime, external.String(), ""); err == nil {

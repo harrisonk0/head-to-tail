@@ -30,6 +30,7 @@ import (
 	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/net/dns/dnsmessage"
+	"golang.org/x/sys/unix"
 	"tailscale.com/client/local"
 	"tailscale.com/ipn"
 	"tailscale.com/net/socks5"
@@ -125,6 +126,8 @@ func handleLite(req liteRequest, reply *liteReply) error {
 	ctx, cancel := context.WithTimeout(r.ctx, 30*time.Second)
 	defer cancel()
 	switch req.Action {
+	case "rdp":
+		return openLiteRDP(ctx, r, req.Address, reply)
 	case "vnc":
 		return startLiteDesktop(r, req, reply)
 	case "browser":
@@ -334,6 +337,40 @@ func startLiteProxy(ctx context.Context, r *h2tRuntime, exitID string, reply *li
 			return liteDial(ctx, r, addr, exitID)
 		}}
 	go srv.Serve(listener)
+	return nil
+}
+
+// Return one end of an unnamed, private socket pair to the native RDP engine.
+// The other end is bridged only to the selected peer over the userspace tailnet.
+func openLiteRDP(ctx context.Context, r *h2tRuntime, address string, reply *liteReply) error {
+	remote, err := liteDial(ctx, r, address, "")
+	if err != nil {
+		return err
+	}
+	fds, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM, 0)
+	if err != nil {
+		remote.Close()
+		return err
+	}
+	unix.CloseOnExec(fds[0])
+	unix.CloseOnExec(fds[1])
+	file := os.NewFile(uintptr(fds[0]), "lite-rdp")
+	pipe, err := net.FileConn(file)
+	file.Close()
+	if err != nil {
+		unix.Close(fds[1])
+		remote.Close()
+		return err
+	}
+	stop := context.AfterFunc(r.ctx, func() { pipe.Close(); remote.Close() })
+	go func() {
+		defer stop()
+		defer pipe.Close()
+		defer remote.Close()
+		go func() { _, _ = io.Copy(remote, pipe); remote.Close() }()
+		_, _ = io.Copy(pipe, remote)
+	}()
+	reply.ID = uint64(fds[1])
 	return nil
 }
 
