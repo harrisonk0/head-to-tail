@@ -271,9 +271,10 @@ struct HeadToTailLiteApp: App {
                 H2TNavigation {
                     List {
                         Section {
-                            Label(vpn.state, systemImage: vpn.running ? "checkmark.shield.fill" : "shield")
-                                .font(.title2.bold()).foregroundStyle(vpn.running ? H2TStyle.mint : .secondary)
-                            if !vpn.connectedIP.isEmpty { Text(vpn.connectedIP).font(.system(.body, design: .monospaced)) }
+                            H2TConnectionHeading(state: vpn.state,
+                                detail: vpn.connectedIP.isEmpty ? "Headscale · In-app connection" : "Tailnet IP: " + vpn.connectedIP,
+                                connected: vpn.running, attention: !vpn.error.isEmpty)
+                                .padding(.vertical, 6)
                             if let url = vpn.registrationURL {
                                 if vpn.registrationUsesAlias {
                                     Button("Approve this device") { showApprovalHost = true }
@@ -282,44 +283,42 @@ struct HeadToTailLiteApp: App {
                                 }
                             }
                             if vpn.active {
-                                Button("Disconnect", role: .destructive) { vpn.disconnect() }.disabled(vpn.busy)
+                                Button("Disconnect") { vpn.disconnect() }.disabled(vpn.busy)
                             } else {
-                                Button("Connect to Headscale") {
+                                Button(server.isEmpty ? "Set up Headscale" : "Connect to Headscale") {
                                     if server.isEmpty { selectedTab = "settings" }
                                     else { vpn.connect(server: server, name: name) }
                                 }.disabled(vpn.busy)
                             }
-                            if !vpn.error.isEmpty { Text(vpn.error).foregroundStyle(.orange) }
+                            if !vpn.error.isEmpty { H2TInlineIssue(message: vpn.error) }
                         } footer: {
-                            Text("The tailnet connection is available to Head to Tail Lite’s tools.")
+                            Text("Only tools inside Head to Tail Lite use this connection. Other apps keep using your usual network.")
                         }
                         Section("Tools") {
-                            NavigationLink("Browser") { LiteBrowser(vpn: vpn) }
-                            NavigationLink("Files") { LiteFiles(vpn: vpn) }
-                            NavigationLink("SSH terminal") { LiteTerminal(vpn: vpn) }
-                            NavigationLink("Remote desktop") { LiteDesktop(vpn: vpn) }
+                            NavigationLink { LiteBrowser(vpn: vpn) } label: { Label("Browser", systemImage: "globe") }
+                            NavigationLink { LiteFiles(vpn: vpn) } label: { Label("Files", systemImage: "folder") }
+                            NavigationLink { LiteTerminal(vpn: vpn) } label: { Label("SSH terminal", systemImage: "terminal") }
+                            NavigationLink { LiteDesktop(vpn: vpn) } label: { Label("Remote desktop", systemImage: "desktopcomputer") }
                         }
-                        Section("Recent Connections") {
+                        Section("Recent connections") {
                             let recent = presets.recent(in: vpn.connectionScope)
                             if recent.isEmpty { Text("Your successful connections will appear here.").foregroundStyle(.secondary) }
                             ForEach(recent) { LitePresetRow(vpn: vpn, preset: $0) }
                         }
-                        Section("Saved Services") {
+                        Section("Saved services") {
                             let saved = presets.saved(in: vpn.connectionScope)
                             if saved.isEmpty { Text("Use Save as Service while connected to keep a shortcut here.").foregroundStyle(.secondary) }
                             ForEach(saved) { LitePresetRow(vpn: vpn, preset: $0) }
                         }
-                        if !presets.error.isEmpty { Text(presets.error).foregroundStyle(.orange) }
+                        if !presets.error.isEmpty { H2TInlineIssue(message: presets.error) }
                         H2TPinnedDevices(vpn: vpn)
                     }
                     .navigationTitle("Head to Tail Lite")
                 }.tabItem { Label("Home", systemImage: "house.fill") }.tag("home")
                 H2TNavigation { H2TDevicesView(vpn: vpn) }
                     .tabItem { Label("Devices", systemImage: "desktopcomputer") }.tag("devices")
-                if admin.enabled {
-                    H2TNavigation { H2TAdminOverviewView() }
-                        .tabItem { Label("Admin", systemImage: "person.badge.key.fill") }.tag("admin")
-                }
+                H2TNavigation { H2TAdminDestination() }
+                    .tabItem { Label("Admin", systemImage: "person.badge.key.fill") }.tag("admin")
                 H2TNavigation {
                     Form {
                         Section("Headscale") {
@@ -339,6 +338,7 @@ struct HeadToTailLiteApp: App {
                     }.navigationTitle("Settings")
                 }.tabItem { Label("Settings", systemImage: "gearshape.fill") }.tag("settings")
             }
+            .h2tPlatformTabs()
             .environmentObject(admin)
             .environmentObject(presets)
             .onChange(of: phase) { if $0 == .active { presets.reload() } }
@@ -349,7 +349,6 @@ struct HeadToTailLiteApp: App {
                 Text("Headscale sent the approval page at \(vpn.registrationURL?.host ?? ""). Continue if you recognise that server.")
             }
             .tint(H2TStyle.mint)
-            .onChange(of: admin.enabled) { if !$0 && selectedTab == "admin" { selectedTab = "settings" } }
             .onAppear { admin.refresh() }
             .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in
                 if phase == .active { vpn.refreshDevices(); admin.refresh() }

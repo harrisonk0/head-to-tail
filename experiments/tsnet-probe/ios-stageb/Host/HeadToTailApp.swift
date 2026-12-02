@@ -4,6 +4,7 @@ import Charts
 #if os(macOS)
 import AppKit
 #else
+import UIKit
 import NetworkExtension
 #endif
 
@@ -676,8 +677,106 @@ final class H2TVPNController: ObservableObject {
 #endif
 
 enum H2TStyle {
-    static let mint = Color(red: 0.32, green: 0.88, blue: 0.78)
-    static let purple = Color(red: 0.63, green: 0.55, blue: 0.99)
+    static let mint = adaptive(light: 0x00665B, dark: 0x67DFCA)
+    static let purple = adaptive(light: 0x5540A0, dark: 0xC0ACFF)
+
+    #if os(macOS)
+    static let surface = Color(nsColor: .controlBackgroundColor)
+    #else
+    static let surface = Color(uiColor: .secondarySystemGroupedBackground)
+    #endif
+
+    private static func adaptive(light: UInt32, dark: UInt32) -> Color {
+        func channels(_ rgb: UInt32) -> (CGFloat, CGFloat, CGFloat) {
+            (CGFloat(rgb >> 16) / 255, CGFloat((rgb >> 8) & 255) / 255, CGFloat(rgb & 255) / 255)
+        }
+        #if os(macOS)
+        return Color(nsColor: NSColor(name: nil) { appearance in
+            let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            let (r, g, b) = channels(isDark ? dark : light)
+            return NSColor(srgbRed: r, green: g, blue: b, alpha: 1)
+        })
+        #else
+        return Color(uiColor: UIColor { traits in
+            let (r, g, b) = channels(traits.userInterfaceStyle == .dark ? dark : light)
+            return UIColor(red: r, green: g, blue: b, alpha: 1)
+        })
+        #endif
+    }
+}
+
+/// Stacks labeled content when accessibility text would crowd a horizontal row.
+struct H2TAdaptiveRow<Content: View>: View {
+    @Environment(\.sizeCategory) private var sizeCategory
+    var spacing: CGFloat = 12
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        if sizeCategory.isAccessibilityCategory {
+            VStack(alignment: .leading, spacing: spacing, content: content)
+        } else {
+            HStack(alignment: .center, spacing: spacing, content: content)
+        }
+    }
+}
+
+struct H2TInlineIssue: View {
+    let message: String
+
+    var body: some View {
+        Label(message, systemImage: "exclamationmark.circle")
+            .font(.subheadline)
+            .foregroundStyle(.primary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+struct H2TConnectionHeading: View {
+    let state: String
+    let detail: String
+    let connected: Bool
+    var attention = false
+
+    var body: some View {
+        H2TAdaptiveRow {
+            Image(systemName: attention ? "exclamationmark.shield" : connected ? "checkmark.shield.fill" : "shield")
+                .font(.title2)
+                .foregroundStyle(connected && !attention ? H2TStyle.mint : .secondary)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(state).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                Text(detail).font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+extension View {
+    func h2tPanel() -> some View {
+        padding(16).background(H2TStyle.surface, in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    @ViewBuilder func h2tTouchTarget() -> some View {
+        #if os(iOS)
+        frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+        #else
+        self
+        #endif
+    }
+
+    @ViewBuilder func h2tPlatformTabs() -> some View {
+        #if os(iOS)
+        if #available(iOS 18, *), UIDevice.current.userInterfaceIdiom == .pad {
+            tabViewStyle(.sidebarAdaptable)
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
+    }
 }
 
 // Small reusable surfaces, built with native SwiftUI and SF Symbols.
@@ -687,17 +786,15 @@ private struct H2TTrafficChart: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label("Live throughput", systemImage: "waveform.path")
-                    .font(.headline)
-                Spacer()
-                HStack(spacing: 12) {
-                    Label("Down", systemImage: "arrow.down")
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Live throughput").font(.headline).accessibilityAddTraits(.isHeader)
+                H2TAdaptiveRow {
+                    Label("Download · solid line", systemImage: "arrow.down")
                         .foregroundStyle(H2TStyle.mint)
-                    Label("Up", systemImage: "arrow.up")
+                    Label("Upload · dashed line", systemImage: "arrow.up")
                         .foregroundStyle(H2TStyle.purple)
                 }
-                .font(.caption2)
+                .font(.caption)
             }
             if samples.count < 2 || !samples.contains(where: { $0.download > 0 || $0.upload > 0 }) {
                 HStack(spacing: 10) {
@@ -715,12 +812,12 @@ private struct H2TTrafficChart: View {
                                  y: .value("Download", sample.download),
                                  series: .value("Direction", "Download"))
                             .foregroundStyle(H2TStyle.mint)
-                            .interpolationMethod(.catmullRom)
+                            .lineStyle(StrokeStyle(lineWidth: 2))
                         LineMark(x: .value("Time", sample.timestamp),
                                  y: .value("Upload", sample.upload),
                                  series: .value("Direction", "Upload"))
                             .foregroundStyle(H2TStyle.purple)
-                            .interpolationMethod(.catmullRom)
+                            .lineStyle(StrokeStyle(lineWidth: 2, dash: [5, 3]))
                     }
                 }
                 .chartYAxis {
@@ -737,8 +834,7 @@ private struct H2TTrafficChart: View {
                 Text("See live speeds above.").foregroundStyle(.secondary)
             }
         }
-        .padding(17)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
+        .h2tPanel()
     }
 }
 
@@ -758,32 +854,31 @@ struct H2TDeviceRow: View {
     @EnvironmentObject var admin: H2TAdminStore
     let device: H2TDevice
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(alignment: .top, spacing: 12) {
             Image(systemName: device.symbol)
-                .font(.system(size: 20, weight: .medium))
-                .frame(width: 44, height: 44)
-                .background(H2TStyle.mint.opacity(0.12), in: RoundedRectangle(cornerRadius: 13))
+                .font(.title3)
+                .frame(minWidth: 36, minHeight: 36)
                 .foregroundStyle(H2TStyle.mint)
+                .background(H2TStyle.mint.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text(admin.node(for: device.ips)?.title ?? device.title).font(.body.weight(.semibold))
-                    if device.selfDevice { Text("THIS DEVICE").font(.system(size: 9, weight: .heavy)).foregroundStyle(H2TStyle.mint) }
+                Text(admin.node(for: device.ips)?.title ?? device.title).font(.headline)
+                Text(device.address).font(.subheadline.monospaced()).foregroundStyle(.secondary)
+                H2TAdaptiveRow(spacing: 8) {
+                    Label(device.online ? "Online" : "Offline",
+                          systemImage: device.online ? "circle.fill" : "circle")
+                        .foregroundStyle(device.online ? H2TStyle.mint : .secondary)
+                    if device.selfDevice { Text("This device").foregroundStyle(.secondary) }
+                    if device.exitNodeOption {
+                        Label("Exit node", systemImage: "globe").foregroundStyle(H2TStyle.purple)
+                    }
                 }
-                Text(device.address).font(.caption.monospaced()).foregroundStyle(.secondary)
+                .font(.caption)
             }
-            Spacer()
-            if device.exitNodeOption {
-                Image(systemName: "globe.europe.africa.fill")
-                    .foregroundStyle(H2TStyle.purple)
-                    .accessibilityLabel("Exit node available")
-            }
-            Label(device.online ? "Online" : "Offline",
-                  systemImage: device.online ? "circle.fill" : "circle")
-                .font(.caption2.weight(.medium))
-                .foregroundStyle(device.online ? H2TStyle.mint : .secondary)
-                .labelStyle(.titleAndIcon)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.vertical, 5)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -791,41 +886,24 @@ struct H2TDeviceRow: View {
 struct H2THomeView: View {
     @ObservedObject var vpn: H2TVPNController
     let connect: () -> Void
+    var needsSetup = false
 
-    private var statusColor: Color {
-        guard vpn.running else { return .secondary }
+    private var needsAttention: Bool {
+        guard vpn.running else { return false }
         #if os(macOS)
-        if vpn.recoveryStatus != "Internet reachable" || vpn.profileExitUnavailable { return .orange }
+        return vpn.recoveryStatus != "Internet reachable" || vpn.profileExitUnavailable
         #else
-        if vpn.recoveryStatus != "Connection healthy" { return .orange }
+        return vpn.recoveryStatus != "Connection healthy"
         #endif
-        return H2TStyle.mint
     }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 17) {
-                HStack(alignment: .center, spacing: 14) {
-                    Image(systemName: vpn.running && statusColor == H2TStyle.mint ? "checkmark.shield.fill" : "shield.lefthalf.filled")
-                        .font(.system(size: 30, weight: .medium))
-                        .foregroundStyle(statusColor)
-                        .frame(width: 58, height: 58)
-                        .background(H2TStyle.mint.opacity(vpn.running ? 0.12 : 0.05),
-                                    in: RoundedRectangle(cornerRadius: 17))
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(vpn.state)
-                            .font(.title2.weight(.bold))
-                        Text(vpn.connectedIP.isEmpty ? "Headscale VPN" : vpn.connectedIP)
-                            .font(.subheadline.monospaced())
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Circle()
-                        .fill(statusColor)
-                        .frame(width: 9, height: 9)
-                }
-                .padding(17)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 21))
+            VStack(alignment: .leading, spacing: 16) {
+                H2TConnectionHeading(state: vpn.state,
+                    detail: vpn.connectedIP.isEmpty ? "Headscale VPN" : "Tailnet IP: " + vpn.connectedIP,
+                    connected: vpn.running, attention: needsAttention)
+                    .h2tPanel()
 
                 if let url = vpn.registrationURL {
                     Link(destination: url) {
@@ -835,61 +913,38 @@ struct H2THomeView: View {
                     .buttonStyle(.bordered)
                 }
 
-                Button(action: vpn.active ? { vpn.disconnect() } : connect) {
-                    Text(vpn.active ? "Disconnect VPN" : "Connect to Headscale")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity)
+                if vpn.active {
+                    Button(action: { vpn.disconnect() }) {
+                        Text("Disconnect VPN").frame(maxWidth: .infinity).h2tTouchTarget()
+                    }.buttonStyle(.bordered).disabled(vpn.busy)
+                } else {
+                    Button(action: connect) {
+                        Text(needsSetup ? "Set up Headscale" : "Connect to Headscale")
+                            .frame(maxWidth: .infinity).h2tTouchTarget()
+                    }.buttonStyle(.borderedProminent).tint(Color(red: 0, green: 0.35, blue: 0.31)).disabled(vpn.busy)
                 }
-                .buttonStyle(.bordered)
-                .tint(vpn.active ? .red : H2TStyle.mint)
-                .disabled(vpn.busy)
 
+                if !vpn.managementError.isEmpty { H2TInlineIssue(message: vpn.managementError) }
                 H2TProfileSummary(vpn: vpn)
-                HStack {
-                    NavigationLink("Connectivity tests") { H2TConnectivityView(vpn: vpn) }
-                    Spacer()
-                    if vpn.running { Button("Check now") { vpn.checkHealthNow() } }
+                H2TAdaptiveRow {
+                    NavigationLink { H2TConnectivityView(vpn: vpn) } label: {
+                        Label("Connectivity tests", systemImage: "stethoscope").h2tTouchTarget()
+                    }
+                    if vpn.running {
+                        Button { vpn.checkHealthNow() } label: { Text("Check now").h2tTouchTarget() }
+                    }
                 }
                 if vpn.running, let date = vpn.recoveryLastSuccess {
                     Text("Last verified \(date.formatted(date: .omitted, time: .standard))")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Label("Download", systemImage: "arrow.down")
-                            .font(.caption)
-                            .foregroundStyle(H2TStyle.mint)
-                        Text(vpn.formattedBytes(vpn.downloadBytesPerSecond) + "/s")
-                            .font(.title3.weight(.semibold))
-                            .monospacedDigit()
-                            .minimumScaleFactor(0.65)
-                            .lineLimit(1)
-                        Text(vpn.formattedBytes(vpn.rxBytes) + " transferred")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Rectangle()
-                        .fill(.quaternary)
-                        .frame(width: 1, height: 54)
-                    Spacer()
-                    VStack(alignment: .leading, spacing: 5) {
-                        Label("Upload", systemImage: "arrow.up")
-                            .font(.caption)
-                            .foregroundStyle(H2TStyle.purple)
-                        Text(vpn.formattedBytes(vpn.uploadBytesPerSecond) + "/s")
-                            .font(.title3.weight(.semibold))
-                            .monospacedDigit()
-                            .minimumScaleFactor(0.65)
-                            .lineLimit(1)
-                        Text(vpn.formattedBytes(vpn.txBytes) + " transferred")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                H2TAdaptiveRow(spacing: 16) {
+                    transferSummary("Download", symbol: "arrow.down", color: H2TStyle.mint,
+                                    rate: vpn.downloadBytesPerSecond, total: vpn.rxBytes)
+                    transferSummary("Upload", symbol: "arrow.up", color: H2TStyle.purple,
+                                    rate: vpn.uploadBytesPerSecond, total: vpn.txBytes)
                 }
-                .padding(17)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 21))
+                .h2tPanel()
 
                 H2TTrafficChart(samples: vpn.rateHistory)
                 H2TPinnedDevices(vpn: vpn)
@@ -905,6 +960,20 @@ struct H2THomeView: View {
         .refreshable { vpn.refreshDevices() }
         .navigationTitle("Head to Tail")
     }
+
+    private func transferSummary(_ title: String, symbol: String, color: Color,
+                                                    rate: Int64, total: Int64) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label(title, systemImage: symbol).font(.subheadline).foregroundStyle(color)
+            Text(vpn.formattedBytes(rate) + "/s")
+                .font(.title3.weight(.semibold)).monospacedDigit()
+            Text(vpn.formattedBytes(total) + " transferred")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
 }
 
 #endif
@@ -914,7 +983,7 @@ struct H2TEmptyView: View {
     let subtitle: String
     var body: some View {
         VStack(spacing: 12) {
-            Image(systemName: "network").font(.largeTitle).foregroundStyle(.secondary)
+            Image(systemName: "network").font(.largeTitle).foregroundStyle(.secondary).accessibilityHidden(true)
             Text(title).font(.headline)
             Text(subtitle).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }
@@ -941,9 +1010,10 @@ struct H2TPeerDetailView: View {
     var body: some View {
         List {
             Section {
-                HStack(spacing: 15) {
+                H2TAdaptiveRow(spacing: 15) {
                     Image(systemName: device.symbol)
-                        .font(.system(size: 30))
+                        .font(.title2)
+                        .accessibilityHidden(true)
                         .foregroundStyle(H2TStyle.mint)
                         .frame(width: 64, height: 64)
                         .background(H2TStyle.mint.opacity(0.12), in: RoundedRectangle(cornerRadius: 18))
@@ -1111,6 +1181,13 @@ struct H2TSettingsView: View {
 
     var body: some View {
         List {
+            Section("Headscale server") {
+                Text("Server URL").font(.subheadline).foregroundStyle(.secondary)
+                TextField("https://", text: $controlURL)
+                    .h2tInput(url: true).accessibilityLabel("Headscale server URL")
+                Text("Changing the server takes effect on the next connection.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
             Section("Device identity") {
                 H2TLabelRow("Name", value: vpn.hostname.isEmpty ? nodeName : vpn.hostname)
                 Button("Rename this device") { renameDraft = vpn.hostname.isEmpty ? nodeName : vpn.hostname; showingRename = true }
@@ -1164,12 +1241,6 @@ struct H2TSettingsView: View {
                 H2TLabelRow("Download speed", value: vpn.formattedBytes(vpn.downloadBytesPerSecond) + "/s")
                 H2TLabelRow("Upload speed", value: vpn.formattedBytes(vpn.uploadBytesPerSecond) + "/s")
                 Text("Bytes crossing the VPN tunnel in this session. Split-tunnel internet traffic is excluded.")
-                    .font(.footnote).foregroundStyle(.secondary)
-            }
-            Section("Headscale server") {
-                TextField("HTTPS control URL", text: $controlURL)
-                    .h2tInput(url: true)
-                Text("Changing the server takes effect on the next connection.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             if !vpn.managementError.isEmpty {
@@ -1272,9 +1343,11 @@ struct H2TConnectivityView: View {
                     ForEach(vpn.diagnosticResults) { result in
                         HStack(alignment: .top, spacing: 12) {
                             Image(systemName: result.passed ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                                .foregroundStyle(result.passed ? H2TStyle.mint : .orange)
+                                .foregroundStyle(result.passed ? H2TStyle.mint : .secondary)
+                                .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(result.id).font(.headline)
+                                Text(result.passed ? "Passed" : "Didn’t pass").font(.subheadline)
                                 Text(result.detail).font(.footnote).foregroundStyle(.secondary).textSelection(.enabled)
                             }
                         }.padding(.vertical, 3)
@@ -1313,22 +1386,24 @@ struct HeadToTailApp: App {
         WindowGroup {
             TabView(selection: $selectedTab) {
                 H2TNavigation {
-                    H2THomeView(vpn: vpn) { vpn.connect(controlURL: controlURL, hostname: nodeName) }
+                    H2THomeView(vpn: vpn, connect: {
+                        if controlURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            selectedTab = "settings"
+                        } else {
+                            vpn.connect(controlURL: controlURL, hostname: nodeName)
+                        }
+                    }, needsSetup: controlURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
                 .tabItem { Label("Home", systemImage: "house.fill") }.tag("home")
                 H2TNavigation { H2TDevicesView(vpn: vpn) }
                     .tabItem { Label("Devices", systemImage: "desktopcomputer") }.tag("devices")
-                if admin.enabled {
-                    H2TNavigation { H2TAdminOverviewView() }
-                        .tabItem { Label("Admin", systemImage: "person.badge.key.fill") }.tag("admin")
-                }
+                H2TNavigation { H2TAdminDestination() }
+                    .tabItem { Label("Admin", systemImage: "person.badge.key.fill") }.tag("admin")
                 H2TNavigation { H2TSettingsView(vpn: vpn, controlURL: $controlURL, nodeName: $nodeName) }
                     .tabItem { Label("Settings", systemImage: "gearshape.fill") }.tag("settings")
             }
+            .h2tPlatformTabs()
             .environmentObject(admin)
-            .onChange(of: admin.enabled) { enabled in
-                if !enabled && selectedTab == "admin" { selectedTab = "settings" }
-            }
             .tint(H2TStyle.mint)
             .onAppear { vpn.refreshExtensionStatus(); vpn.refreshDevices(); vpn.refreshPublicIP(force: true); admin.refresh() }
             .onChange(of: scenePhase) { phase in
@@ -1387,6 +1462,7 @@ extension View {
 
 
 struct H2TLabelRow<Content: View>: View {
+    @Environment(\.sizeCategory) private var sizeCategory
     let title: String
     let content: Content
 
@@ -1396,19 +1472,28 @@ struct H2TLabelRow<Content: View>: View {
     }
 
     var body: some View {
-        #if os(macOS)
-        LabeledContent(title) { content }
-        #else
-        if #available(iOS 16, *) {
-            LabeledContent(title) { content }
-        } else {
-            HStack {
+        if sizeCategory.isAccessibilityCategory {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(title)
-                Spacer()
                 content
             }
+            .accessibilityElement(children: .combine)
+        } else {
+            #if os(macOS)
+            LabeledContent(title) { content }
+            #else
+            if #available(iOS 16, *) {
+                LabeledContent(title) { content }
+            } else {
+                HStack {
+                    Text(title).layoutPriority(1)
+                    Spacer(minLength: 12)
+                    content.multilineTextAlignment(.trailing)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            #endif
         }
-        #endif
     }
 }
 

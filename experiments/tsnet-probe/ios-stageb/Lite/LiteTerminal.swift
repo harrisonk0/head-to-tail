@@ -23,7 +23,10 @@ struct LiteTerminal: View {
     var body: some View {
         Group {
             if sessionID > 0 {
-                LiteSwiftTerminal(sessionID: sessionID) { error = $0 }.id(sessionID)
+                VStack(spacing: 0) {
+                    LiteSwiftTerminal(sessionID: sessionID) { error = $0 }.id(sessionID)
+                    if !error.isEmpty { H2TInlineIssue(message: error).padding(12) }
+                }
                     .toolbar {
                         ToolbarItem(placement: .navigationBarTrailing) { Button("Close", action: disconnect) }
                         if let activePreset {
@@ -34,12 +37,17 @@ struct LiteTerminal: View {
                 Form {
                     Section("SSH server") {
                         LiteConnectionFields(connection: $connection, smb: false).disabled(busy || showingTrust)
-                        Button(busy ? "Connecting…" : "Open terminal") {
-                            if let request = connection.request("ssh") { connect(request) }
-                        }.disabled(!vpn.running || busy || connection.request("ssh") == nil)
+                        if busy {
+                            ProgressView("Connecting to SSH…")
+                            Button("Cancel", role: .cancel, action: disconnect)
+                        } else {
+                            Button("Open terminal") {
+                                if let request = connection.request("ssh") { connect(request) }
+                            }.disabled(!vpn.running || showingTrust || connection.request("ssh") == nil)
+                        }
                     }
                     if !vpn.running { Text("Connect to Headscale to open a terminal.") }
-                    if !error.isEmpty { Text(error).foregroundStyle(.orange) }
+                    if !error.isEmpty { H2TInlineIssue(message: error) }
                 }
             }
         }

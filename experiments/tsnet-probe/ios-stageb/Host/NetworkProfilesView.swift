@@ -52,12 +52,13 @@ struct H2TProfileSummary: View {
                         }
                     }
                     Spacer()
-                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
                 }
+                .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            if !vpn.profileStatus.isEmpty { Text(vpn.profileStatus).font(.footnote).foregroundStyle(.orange) }
+            if !vpn.profileStatus.isEmpty { H2TInlineIssue(message: vpn.profileStatus) }
             if !vpn.connectionPaused && (vpn.recoveryExitUnavailable || vpn.profileExitUnavailable) {
                 if vpn.running && !vpn.profileNetwork.isEmpty {
                     Button("Use split tunnel until the network changes") { temporarySplit = true; confirmSplit = true }
@@ -71,10 +72,9 @@ struct H2TProfileSummary: View {
                 Button("Resume automatic profiles") { vpn.resumeNetworkProfiles() }
                     .font(.footnote)
             }
-            if !vpn.profileError.isEmpty { Text(vpn.profileError).font(.footnote).foregroundStyle(.orange) }
+            if !vpn.profileError.isEmpty { H2TInlineIssue(message: vpn.profileError) }
         }
-        .padding(16)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+        .h2tPanel()
         .confirmationDialog(temporarySplit ? "Send internet traffic directly on this network?" : "Use split tunnel until you resume automatic profiles?", isPresented: $confirmSplit, titleVisibility: .visible) {
             Button(temporarySplit ? "Until the network changes" : "Use split tunnel until I switch back") {
                 vpn.overrideRoute(.init(), temporarily: temporarySplit)
@@ -115,7 +115,7 @@ struct H2TNetworkProfilesView: View {
                 Button("Allow Wi-Fi name access") { vpn.requestWiFiAccess() }
                 #endif
                 if !vpn.profileStatus.isEmpty {
-                    Text(vpn.profileStatus).foregroundStyle(.orange)
+                    H2TInlineIssue(message: vpn.profileStatus)
                     if !vpn.running {
                         Text("Choose a route override or edit the profile, then tap Connect on Home.")
                             .font(.footnote).foregroundStyle(.secondary)
@@ -144,7 +144,7 @@ struct H2TNetworkProfilesView: View {
                     .disabled(vpn.profileDocument == nil)
             }
             if !vpn.profileError.isEmpty {
-                Section { Text(vpn.profileError).foregroundStyle(.orange) }
+                Section { H2TInlineIssue(message: vpn.profileError) }
             }
         }
         .navigationTitle("Profiles")
@@ -258,7 +258,7 @@ private struct H2TOverrideEditor: View {
             }
             Button("Apply override") { confirm = true }
                 .disabled(temporary && (!vpn.running || vpn.profileNetwork.isEmpty))
-            if !vpn.profileError.isEmpty { Text(vpn.profileError).foregroundStyle(.orange) }
+            if !vpn.profileError.isEmpty { H2TInlineIssue(message: vpn.profileError) }
         }
         .navigationTitle("Route override")
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }

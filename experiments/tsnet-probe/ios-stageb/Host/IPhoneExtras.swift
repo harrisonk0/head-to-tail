@@ -110,8 +110,8 @@ struct H2TPinnedDevices: View {
                         } label: { H2TDeviceRow(device: peer) }.buttonStyle(.plain)
                     }
                 }
-            }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+            }.frame(maxWidth: .infinity, alignment: .leading)
+                .h2tPanel()
         }
     }
 }

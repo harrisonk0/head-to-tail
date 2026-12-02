@@ -833,24 +833,34 @@ struct HeadToTailMac: App {
     var body: some Scene {
         Window("Head to Tail", id: "dashboard") {
             TabView(selection: $tab) {
-                NavigationStack { H2THomeView(vpn: vpn, connect: connect) }
+                NavigationStack {
+                    H2THomeView(vpn: vpn, connect: {
+                        if server.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { tab = "settings" }
+                        else { connect() }
+                    }, needsSetup: server.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
                     .tabItem { Label("Home", systemImage: "house.fill") }.tag("home")
                 NavigationStack { H2TDevicesView(vpn: vpn) }
                     .tabItem { Label("Devices", systemImage: "desktopcomputer") }.tag("devices")
-                if admin.enabled {
-                    NavigationStack { H2TAdminOverviewView() }
-                        .tabItem { Label("Admin", systemImage: "person.badge.key.fill") }.tag("admin")
-                }
+                NavigationStack { H2TAdminDestination() }
+                    .tabItem { Label("Admin", systemImage: "person.badge.key.fill") }.tag("admin")
                 NavigationStack { H2TSettingsView(vpn: vpn, controlURL: $server, nodeName: $name) }
                     .tabItem { Label("Settings", systemImage: "gearshape.fill") }.tag("settings")
             }
             .environmentObject(admin)
             .tint(H2TStyle.mint)
-            .frame(minWidth: 540, minHeight: 660)
-            .onChange(of: admin.enabled) { _, enabled in if !enabled && tab == "admin" { tab = "settings" } }
+            .frame(minWidth: 480, minHeight: 420)
             .onAppear { vpn.startPolling(admin: admin) }
         }
         .defaultSize(width: 600, height: 770)
+        .commands {
+            CommandMenu("Dashboard") {
+                Button("Home") { show("home") }.keyboardShortcut("1")
+                Button("Devices") { show("devices") }.keyboardShortcut("2")
+                Button("Admin") { show("admin") }.keyboardShortcut("3")
+                Button("Settings") { show("settings") }.keyboardShortcut(",", modifiers: .command)
+            }
+        }
 
         MenuBarExtra {
             Text(vpn.connectedIP.isEmpty ? vpn.state : "\(vpn.state) · \(vpn.connectedIP)")
@@ -884,6 +894,7 @@ struct HeadToTailMac: App {
             Divider()
             Button("Open Head to Tail") { show("home") }
             Button("Devices") { show("devices") }
+            Button("Admin") { show("admin") }
             Button("Settings") { show("settings") }
             Divider()
             Button("Quit Head to Tail") { NSApplication.shared.terminate(nil) }

@@ -31,6 +31,19 @@ struct LiteBrowser: View {
             .navigationTitle("Browser")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if page != nil {
+                    ToolbarItemGroup(placement: .primaryAction) {
+                        Button { navigation.back() } label: {
+                            Label("Back a page", systemImage: "chevron.backward").labelStyle(.iconOnly).h2tTouchTarget()
+                        }
+                        Button { navigation.forward() } label: {
+                            Label("Forward a page", systemImage: "chevron.forward").labelStyle(.iconOnly).h2tTouchTarget()
+                        }
+                        Button { navigation.reload() } label: {
+                            Label("Reload page", systemImage: "arrow.clockwise").labelStyle(.iconOnly).h2tTouchTarget()
+                        }
+                    }
+                }
                 if let activePreset {
                     ToolbarItem(placement: .navigationBarTrailing) { LiteSaveService(preset: activePreset) }
                 }
@@ -53,31 +66,32 @@ struct LiteBrowser: View {
 
     @ViewBuilder private var browser: some View {
         if #available(iOS 17, *) {
-            VStack(spacing: 8) {
-                HStack {
-                    TextField("Address", text: $address).h2tInput(url: true).onSubmit { open() }
+            VStack(alignment: .leading, spacing: 4) {
+                H2TAdaptiveRow(spacing: 8) {
+                    TextField("Website address", text: $address)
+                        .h2tInput(url: true).onSubmit { open() }
                         .textFieldStyle(.roundedBorder).submitLabel(.go).focused($addressFocused)
-                    Button("Go") { open() }.disabled(loading || address.isEmpty)
+                        .frame(minHeight: 44)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button { open() } label: {
+                        Text("Go").h2tTouchTarget()
+                    }.disabled(loading || address.isEmpty)
                 }
-                HStack {
-                    Picker("Route", selection: $route) {
-                        Text("Direct").tag("direct")
-                        Text("Tailnet").tag("tailnet")
-                        ForEach(exitNodes) { Text("Exit · " + $0.title).tag($0.id) }
-                        if route != "direct", route != "tailnet", !exitNodes.contains(where: { $0.id == route }) {
-                            Text("Exit unavailable").tag(route)
-                        }
-                    }.pickerStyle(.menu).fixedSize(horizontal: true, vertical: false).disabled(loading)
-                    Spacer()
-                    Button { navigation.back() } label: { Image(systemName: "chevron.left") }
-                        .accessibilityLabel("Back")
-                    Button { navigation.forward() } label: { Image(systemName: "chevron.right") }
-                        .accessibilityLabel("Forward")
-                    Button { navigation.reload() } label: { Image(systemName: "arrow.clockwise") }
-                        .accessibilityLabel("Reload")
+                Picker("Network route", selection: $route) {
+                    Text("Direct").tag("direct")
+                    Text("Tailnet").tag("tailnet")
+                    ForEach(exitNodes) { Text("Exit node: " + $0.title).tag($0.id) }
+                    if route != "direct", route != "tailnet", !exitNodes.contains(where: { $0.id == route }) {
+                        Text("Exit node unavailable").tag(route)
+                    }
                 }
-            }.padding(.horizontal).padding(.vertical, 5)
-            if !error.isEmpty { Text(error).font(.footnote).foregroundStyle(.orange).padding(.horizontal) }
+                .pickerStyle(.menu)
+                .frame(minHeight: 44)
+                .disabled(loading)
+                .accessibilityHint("Choose which network this browser uses")
+            }
+            .padding(.horizontal)
+            if !error.isEmpty { H2TInlineIssue(message: error).padding(.horizontal) }
             if let page {
                 LiteWebView(page: page, navigation: navigation, report: { message in
                     if self.page?.id == page.id { error = message }
@@ -295,18 +309,26 @@ struct LiteDesktop: View {
                 }
             } else {
                 Form {
-                    Section("VNC") {
+                    Section {
                         TextField("Server", text: $host).h2tInput()
                         TextField("Port (5900)", text: $port).keyboardType(.numberPad)
-                        Button(busy ? "Connecting…" : "Connect to VNC", action: connect)
-                            .disabled(busy || !vpn.running || host.isEmpty)
+                        if busy {
+                            ProgressView("Connecting to VNC…")
+                            Button("Cancel", role: .cancel, action: stop)
+                        } else {
+                            Button("Connect to VNC", action: connect).disabled(!vpn.running || host.isEmpty)
+                        }
+                    } header: {
+                        Text("VNC")
+                    } footer: {
+                        if !vpn.running { Text("Connect to Headscale to reach a VNC server.") }
                     }
                     Section("RDP") {
                         NavigationLink("Open Windows Remote Desktop") { LiteRDP(vpn: vpn, host: host) }
                     }
                 }
             }
-            if !error.isEmpty { Text(error).font(.footnote).foregroundStyle(.orange) }
+            if !error.isEmpty { H2TInlineIssue(message: error).padding(.horizontal) }
         }
         .navigationTitle("Remote desktop")
         .onDisappear(perform: stop)

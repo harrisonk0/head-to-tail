@@ -180,19 +180,29 @@ struct LiteRDP: View {
             if session.connected {
                 VStack(spacing: 0) {
                     desktop
-                    HStack {
-                        Button(showKeyboard ? "Hide keys" : "Special keys") { showKeyboard.toggle() }
-                        Spacer()
-                        Button(rightClick ? "Right click on" : "Right click") { rightClick.toggle() }
+                    H2TAdaptiveRow {
+                        Button {
+                            showKeyboard.toggle()
+                        } label: {
+                            Label(showKeyboard ? "Hide special keys" : "Show special keys",
+                                  systemImage: "keyboard").h2tTouchTarget()
+                        }
+                        Button {
+                            rightClick.toggle()
+                        } label: {
+                            Text(rightClick ? "Cancel right click" : "Right-click next tap").h2tTouchTarget()
+                        }
+                        .accessibilityHint("Applies only to the next tap on the remote desktop")
                     }.buttonStyle(.bordered).padding(.horizontal)
                     if showKeyboard {
                         FreeRDPKeyPanel(session: session).frame(height: 175)
                     }
-                    HStack {
+                    H2TAdaptiveRow(spacing: 8) {
                         TextField("Type on the remote computer", text: $text)
                             .h2tInput().textFieldStyle(.roundedBorder).onSubmit(send)
-                        Button("Send", action: send).disabled(text.isEmpty)
-                    }.padding()
+                            .frame(maxWidth: .infinity)
+                        Button(action: send) { Text("Send").h2tTouchTarget() }.disabled(text.isEmpty)
+                    }.padding(.horizontal)
                 }
                 .toolbar {
                     ToolbarItem(placement: .navigationBarTrailing) {
@@ -218,7 +228,7 @@ struct LiteRDP: View {
                                 .disabled(!vpn.running || settings.endpoint == nil || settings.user.isEmpty || settings.password.isEmpty)
                         }
                     }
-                    if !session.error.isEmpty { Text(session.error).foregroundStyle(.orange) }
+                    if !session.error.isEmpty { H2TInlineIssue(message: session.error) }
                 }
             }
         }

@@ -4,7 +4,7 @@ struct H2TAdminFeedback: View {
     @EnvironmentObject var admin: H2TAdminStore
     var body: some View {
         if !admin.errorMessage.isEmpty {
-            Section { Text(admin.errorMessage).foregroundStyle(.red).textSelection(.enabled) }
+            Section { H2TInlineIssue(message: admin.errorMessage).textSelection(.enabled) }
         }
         if !admin.refreshError.isEmpty {
             Section { Text(admin.refreshError).foregroundStyle(.secondary) }
@@ -29,7 +29,8 @@ struct H2TAdminAccessView: View {
                     .h2tInput(url: true)
                 SecureField(admin.enabled ? "Replacement administrator API key" : "Administrator API key", text: $key)
                     .h2tInput().focused($keyFocused)
-                Button(admin.busy ? "Checking…" : "Validate and connect") {
+                if admin.busy { ProgressView("Checking administrator access…") }
+                Button("Validate and connect") {
                     keyFocused = false
                     Task { if await admin.connect(server: server, key: key) { key = "" } }
                 }.disabled(admin.busy || key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -51,7 +52,29 @@ struct H2TAdminAccessView: View {
         .onDisappear { key = "" }
         .confirmationDialog("Remove the saved administrator key?", isPresented: $remove, titleVisibility: .visible) {
             Button("Remove administrator access", role: .destructive) { admin.disconnect() }
-        } message: { Text("The Admin tab and management controls will disappear. Your VPN connection and identity are preserved.") }
+        } message: { Text("Management controls will be disabled. This won’t disconnect you or remove your device from Headscale.") }
+    }
+}
+
+struct H2TAdminDestination: View {
+    @EnvironmentObject private var admin: H2TAdminStore
+
+    var body: some View {
+        if admin.enabled {
+            H2TAdminOverviewView()
+        } else {
+            List {
+                Section {
+                    Label("Administrator access is off", systemImage: "person.badge.key")
+                        .font(.headline)
+                        .accessibilityAddTraits(.isHeader)
+                    NavigationLink("Add administrator access") { H2TAdminAccessView() }
+                } footer: {
+                    Text("You can use Head to Tail without an administrator key. Add a key only if you manage this Headscale server.")
+                }
+            }
+            .navigationTitle("Admin")
+        }
     }
 }
 
@@ -251,19 +274,25 @@ struct H2TManagedDevicesView: View {
                         let peer = vpn.devices.first { !Set($0.ips).isDisjoint(with: Set(node.ipAddresses ?? [])) }
                         HStack(spacing: 12) {
                             Image(systemName: peer?.symbol ?? "desktopcomputer")
-                                .font(.system(size: 19))
+                                .font(.title3)
+                                .accessibilityHidden(true)
                                 .foregroundStyle(H2TStyle.mint)
                                 .frame(width: 34, height: 34)
                                 .background(H2TStyle.mint.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(node.title).font(.body.weight(.semibold))
-                                Text((node.ipAddresses?.first ?? "No address") + " · " + (node.user?.title ?? "Tagged device"))
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer(minLength: 8)
-                            Circle().fill(node.online == true ? Color.green : Color.gray)
-                                .frame(width: 8, height: 8)
-                                .accessibilityLabel(node.online == true ? "Online" : "Offline")
+                                Text(node.title).font(.body.weight(.semibold)).foregroundStyle(.primary)
+                                Text(node.ipAddresses?.first ?? "No address").font(.subheadline.monospaced())
+                                Text(node.user?.title ?? "Tagged device").font(.caption)
+                                let status = node.online.map { $0 ? "Online" : "Offline" } ?? "Status unknown"
+                                HStack(spacing: 6) {
+                                    Image(systemName: node.online == true ? "circle.fill" : "circle")
+                                        .imageScale(.small).accessibilityHidden(true)
+                                    Text(status)
+                                }
+                                .font(.caption)
+                                .foregroundStyle(node.online == true ? H2TStyle.mint : .secondary)
+                            }.foregroundStyle(.secondary)
+                            Spacer(minLength: 0)
                         }.padding(.vertical, 4)
                         .accessibilityElement(children: .combine)
                     }

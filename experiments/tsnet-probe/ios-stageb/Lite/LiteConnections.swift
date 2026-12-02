@@ -66,7 +66,7 @@ struct LiteConnectionFields: View {
             if connection.login == "key" {
                 Button(connection.key.isEmpty ? "Import private key" : "Replace private key") { importingKey = true }
                 SecureField("Key passphrase (optional)", text: $connection.passphrase)
-                if !keyError.isEmpty { Text(keyError).font(.footnote).foregroundStyle(.orange) }
+                if !keyError.isEmpty { H2TInlineIssue(message: keyError) }
             }
         }
         Color.clear.frame(height: 0).listRowInsets(EdgeInsets()).accessibilityHidden(true)
@@ -121,30 +121,23 @@ struct LiteFiles: View {
                 Section {
                     PocktermPathBar(path: folder, busy: busy)
                     if folder != "/" {
-                        Button { list(parent) } label: { Label("..", systemImage: "arrow.up.left") }
+                        Button { list(parent) } label: { Label("Parent folder", systemImage: "arrow.up") }
                             .disabled(busy)
                     }
                     if files.isEmpty { Text("Folder is empty").foregroundStyle(.secondary) }
                     ForEach(files) { file in
-                        if file.directory {
-                            Button {
+                        Button {
+                            if file.directory {
                                 if let path = child(file.name) { list(path) }
-                            } label: {
-                                PocktermRemoteFileRow(file: file).contentShape(Rectangle())
-                            }.buttonStyle(.plain)
-                        } else {
-                            Menu {
-                                Button { download(file) } label: {
-                                    Label("Preview or download", systemImage: "square.and.arrow.down")
-                                }
-                            } label: {
-                                HStack(spacing: 4) {
-                                    PocktermRemoteFileRow(file: file)
-                                    Image(systemName: "ellipsis.circle").foregroundStyle(.secondary)
-                                        .frame(width: 36, height: 36)
-                                }.foregroundStyle(.primary)
-                            }.buttonStyle(.plain)
+                            } else {
+                                download(file)
+                            }
+                        } label: {
+                            PocktermRemoteFileRow(file: file)
+                                .h2tTouchTarget()
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(file.directory ? "Opens this folder" : "Opens a file preview")
                     }.disabled(busy)
                 }
             } else {
@@ -163,7 +156,7 @@ struct LiteFiles: View {
             }
             if busy { ProgressView("Working…") }
             if !vpn.running { Text("Connect to Headscale to open remote files.").foregroundStyle(.secondary) }
-            if !error.isEmpty { Text(error).foregroundStyle(.orange) }
+            if !error.isEmpty { H2TInlineIssue(message: error) }
         }
         .navigationTitle("Files")
         .toolbar {
@@ -171,27 +164,15 @@ struct LiteFiles: View {
                 ToolbarItem(placement: .navigationBarTrailing) { LiteSaveService(preset: activePreset) }
             }
             if files != nil {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Menu {
-                        Button("Refresh folder") { list(folder) }
-                        Button("Close share") { files = nil }
-
-                    } label: { Image(systemName: "ellipsis.circle").accessibilityLabel("Folder actions") }
+                ToolbarItem(placement: .primaryAction) {
+                    Button { importing = true } label: {
+                        Label("Upload file", systemImage: "square.and.arrow.up").labelStyle(.iconOnly).h2tTouchTarget()
+                    }
                     .disabled(busy)
                 }
-            }
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if files != nil {
-                Button { importing = true } label: {
-                    Label("Upload", systemImage: "square.and.arrow.up")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 24)
-                        .padding(.vertical, 12)
-                        .background(Color.accentColor, in: Capsule())
-                        .shadow(color: .black.opacity(0.2), radius: 6, y: 2)
-                }.buttonStyle(.plain).padding(.bottom, 8).disabled(busy)
+                ToolbarItem(placement: .automatic) {
+                    Menu { folderActions } label: { Label("Folder actions", systemImage: "folder") }
+                }
             }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.item]) { result in
@@ -237,6 +218,13 @@ struct LiteFiles: View {
         } message: {
             Text((trust?.fingerprint ?? "") + "\nCompare this fingerprint with the server before continuing.")
         }
+    }
+
+    @ViewBuilder private var folderActions: some View {
+        Button { list(folder) } label: { Label("Refresh folder", systemImage: "arrow.clockwise") }
+            .disabled(busy)
+        Button { files = nil } label: { Label("Close connection", systemImage: "xmark") }
+            .disabled(busy)
     }
 
     private var parent: String {
@@ -356,18 +344,18 @@ struct PocktermRemoteFileRow: View {
         HStack(spacing: 12) {
             Image(systemName: icon)
                 .foregroundStyle(file.directory ? Color.accentColor : .secondary)
-                .frame(width: 24)
+                .frame(minWidth: 24)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(file.name).lineLimit(1)
+                Text(file.name).lineLimit(2).truncationMode(.middle)
                 Text(subtitle)
                     .font(.system(.caption, design: .monospaced))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
             Spacer()
-            if file.directory {
-                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
-            }
+            Image(systemName: file.directory ? "chevron.forward" : "doc.text.magnifyingglass")
+                .font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
         }
     }
 
@@ -560,7 +548,7 @@ struct LiteSaveService: View {
             H2TNavigation {
                 Form {
                     TextField("Service name", text: $name)
-                    if !presets.error.isEmpty { Text(presets.error).foregroundStyle(.orange) }
+                    if !presets.error.isEmpty { H2TInlineIssue(message: presets.error) }
                 }
                 .navigationTitle("Save as Service")
                 .navigationBarTitleDisplayMode(.inline)
@@ -601,8 +589,16 @@ struct LitePresetRow: View {
                 }
             } icon: { Image(systemName: preset.tool.icon) }
         }
-        .swipeActions {
-            Button("Forget", role: .destructive) { presets.forget(preset.id, saved: preset.name != nil) }
+        .swipeActions(allowsFullSwipe: false) {
+            Button("Forget", role: .destructive) { forget() }
         }
+        .contextMenu {
+            Button(role: .destructive, action: forget) { Label("Forget", systemImage: "trash") }
+        }
+        .accessibilityAction(named: Text("Forget connection"), forget)
+    }
+
+    private func forget() {
+        presets.forget(preset.id, saved: preset.name != nil)
     }
 }
